@@ -38,7 +38,7 @@ function getCountField(ageGroupKey, sex) {
   return sex === SEX.FEMALE ? group.femaleField : group.maleField;
 }
 
-export default function AggregateEntry() {
+export default function AggregateEntry({ embedded = false }) {
   const location = useLocation();
   const navigate = useNavigate();
   const {
@@ -396,14 +396,16 @@ export default function AggregateEntry() {
   const periodLocked = saving || queued.length > 0 || Boolean(editingId || editingSaved);
 
   return (
-    <main className="aopd-page aopd-aggregate-page">
-      <header className="aopd-aggregate-page-heading">
-        <div>
-          <span className="aopd-aggregate-eyebrow">Monthly reporting workspace</span>
-          <h2>Aggregate Reporting</h2>
-        </div>
-        <HelpHint label="Registration-book counts">Enter monthly counts from the book by diagnosis, age group, and sex. These numbers are added to eligible encounter counts in reports; do not include the same cases in both sources.</HelpHint>
-      </header>
+    <main className={`aopd-page aopd-aggregate-page${embedded ? ' is-embedded' : ''}`}>
+      {!embedded && (
+        <header className="aopd-aggregate-page-heading">
+          <div>
+            <span className="aopd-aggregate-eyebrow">Monthly reporting workspace</span>
+            <h2>Aggregate Reporting</h2>
+          </div>
+          <HelpHint label="Registration-book counts">Enter monthly counts from the book by diagnosis, age group, and sex. These numbers are added to eligible encounter counts in reports; do not include the same cases in both sources.</HelpHint>
+        </header>
+      )}
 
       <section className="aopd-aggregate-period-bar" aria-label="Reporting period">
         <div className="aopd-aggregate-period-title">

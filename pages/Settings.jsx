@@ -292,7 +292,7 @@ export default function Settings() {
           official use.
         </p>
         <p>
-          Clearing encounters does not clear registration-book summaries. Clear those separately from Aggregate Entry,
+          Clearing encounters does not clear registration-book summaries. Clear those separately from Patient Records under Saved aggregate summaries,
           where you can remove summaries for one reporting month.
         </p>
         <div className="aopd-actions">

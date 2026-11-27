@@ -222,14 +222,12 @@ export default function PatientRecords() {
   const allFilteredSelected = filtered.length > 0 && selectedCount === filtered.length;
   const activeFilterCount = [
     filters.query,
-    filters.year,
-    filters.month,
     filters.sex,
     filters.ageGroup,
     filters.diagnosis,
     filters.opdCategory,
     filters.status,
-    filters.date.year && filters.date.month && filters.date.day,
+    filters.date.year || filters.date.month || filters.date.day,
   ].filter(Boolean).length;
   const savedAggregateRows = useMemo(() => monthlyDiagnosisCounts
     .filter((item) =>
@@ -276,7 +274,7 @@ export default function PatientRecords() {
       );
       const pdf = await createDailyDiagnosisReportPdf(report);
       pdf.save(`Monthly-Diagnosis-${report.monthName}-${report.year}.pdf`);
-      setReportMessage(`Monthly diagnosis report for ${report.monthName} ${report.year} E.C. downloaded.`);
+      setReportMessage(`Monthly diagnosis PDF downloaded for ${report.monthName} ${report.year} E.C.`);
       setReportMessageIsError(false);
     } catch (error) {
       setReportMessage(error.message || 'Could not generate the monthly diagnosis PDF report.');
@@ -365,8 +363,8 @@ export default function PatientRecords() {
   }
 
   function editAggregateCount(item, ageGroupKey, sex) {
-    navigate('/adult-opd/aggregate-entry', {
-      state: { aggregateEdit: { item, ageGroupKey, sex } },
+    navigate('/adult-opd/entry', {
+      state: { entryMode: 'aggregate', aggregateEdit: { item, ageGroupKey, sex } },
     });
   }
 
@@ -418,74 +416,71 @@ export default function PatientRecords() {
         aria-labelledby="aopd-records-encounters-tab"
         hidden={activeRecordsTab !== 'encounters'}
       >
-      <section className="aopd-records-report" aria-labelledby="aopd-records-report-heading">
-        <div>
-          <h3 id="aopd-records-report-heading">Monthly diagnosis report</h3>
-          <p>
-            One row per diagnosed patient, from the 21st of the previous Ethiopian month through the 20th.
-            Demo records are excluded.
-          </p>
-        </div>
-        <div className="aopd-records-report-controls">
-          <label>
-            Ethiopian year
-            <input
-              type="number"
-              min="2"
-              max="9999"
-              step="1"
-              value={reportYear}
-              onChange={(event) => setReportYear(event.target.value)}
-            />
-          </label>
-          <label>
-            Ethiopian reporting month
-            <select value={reportMonth} onChange={(event) => setReportMonth(Number(event.target.value))}>
-              {ETHIOPIAN_REPORTING_MONTH_NAMES.map((name, index) => (
-                <option key={name} value={index + 1}>{name}</option>
-              ))}
-            </select>
-          </label>
+        <section className="aopd-records-report" aria-labelledby="aopd-records-report-heading">
+          <div className="aopd-records-report-copy">
+            <h3 id="aopd-records-report-heading">Monthly diagnosis report</h3>
+            <p>
+              One row per diagnosed patient, from the 21st of the previous Ethiopian month through the 20th.
+              Demo records are excluded.
+            </p>
+          </div>
+          <div className="aopd-records-report-controls">
+            <label>
+              Ethiopian year
+              <input
+                type="number"
+                min="2"
+                max="9999"
+                step="1"
+                value={reportYear}
+                onChange={(event) => setReportYear(event.target.value)}
+              />
+            </label>
+            <label>
+              Reporting month
+              <select value={reportMonth} onChange={(event) => setReportMonth(Number(event.target.value))}>
+                {ETHIOPIAN_REPORTING_MONTH_NAMES.map((name, index) => (
+                  <option key={name} value={index + 1}>{name}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="aopd-records-report-button"
+              onClick={handleGenerateDiagnosisReport}
+              disabled={reportLoading || !isCloud || syncStatus !== 'ready'}
+            >
+              {reportLoading ? 'Generating PDF…' : 'Download PDF report'}
+            </button>
+          </div>
+          {reportLoading && <p className="aopd-records-feedback" role="status">Preparing your monthly diagnosis PDF…</p>}
+          {reportMessage && (
+            <p className={`aopd-records-feedback ${reportMessageIsError ? 'aopd-error' : 'aopd-success'}`} role={reportMessageIsError ? 'alert' : 'status'}>
+              {reportMessage}
+            </p>
+          )}
+          {!isCloud && (
+            <p className="aopd-records-report-note" role="note">
+              An authorized cloud facility is required for official patient-record reports.
+            </p>
+          )}
+        </section>
+        <div className="aopd-records-filter-toolbar">
           <button
             type="button"
-            className="aopd-records-report-button"
-            onClick={handleGenerateDiagnosisReport}
-            disabled={reportLoading || !isCloud || syncStatus !== 'ready'}
+            className="aopd-records-filter-toggle"
+            aria-expanded={filtersOpen}
+            aria-controls="aopd-records-filter-panel"
+            onClick={() => setFiltersOpen((open) => !open)}
           >
-            {reportLoading ? 'Generating PDF…' : 'Monthly Diagnosis PDF Report'}
+            <svg className="aopd-records-filter-icon" aria-hidden="true" viewBox="0 0 20 20" fill="none">
+              <path d="M3 5h14M5.5 10h9M8 15h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            </svg>
+            <span>Filters</span>
+            {activeFilterCount > 0 && <span className="aopd-records-filter-count">{activeFilterCount}</span>}
+            <span className={`aopd-records-filter-chevron${filtersOpen ? ' is-open' : ''}`} aria-hidden="true" />
           </button>
         </div>
-        {reportLoading && <p role="status">Preparing the monthly diagnosis PDF…</p>}
-        {reportMessage && (
-          <p className={reportMessageIsError ? 'aopd-error' : 'aopd-success'} role={reportMessageIsError ? 'alert' : 'status'}>
-            {reportMessage}
-          </p>
-        )}
-        {!isCloud && (
-          <p className="aopd-records-report-note" role="note">
-            An authorized cloud facility is required for official patient-record reports.
-          </p>
-        )}
-      </section>
-      <div className="aopd-records-filter-toolbar">
-        <button
-          type="button"
-          className="aopd-records-filter-toggle"
-          aria-expanded={filtersOpen}
-          aria-controls="aopd-records-filter-panel"
-          onClick={() => setFiltersOpen((open) => !open)}
-        >
-          <span className="aopd-records-filter-icon" aria-hidden="true">☷</span>
-          <span>Filters</span>
-          {activeFilterCount > 0 && <span className="aopd-records-filter-count">{activeFilterCount}</span>}
-          <span className={`aopd-records-filter-chevron${filtersOpen ? ' is-open' : ''}`} aria-hidden="true">⌄</span>
-        </button>
-        {activeFilterCount > 0 && (
-          <span className="aopd-records-filter-summary">
-            {activeFilterCount} active {activeFilterCount === 1 ? 'filter' : 'filters'}
-          </span>
-        )}
-      </div>
 
       <div
         className="aopd-filter-grid aopd-records-filters"
@@ -495,16 +490,17 @@ export default function PatientRecords() {
         <input
           type="search"
           className="aopd-records-search"
+          aria-label="Search patient encounters"
           placeholder="Search diagnosis, age, sex..."
           value={filters.query}
           onChange={(e) => updateFilter('query', e.target.value)}
         />
-        <select className="aopd-records-sex-filter" value={filters.sex} onChange={(e) => updateFilter('sex', e.target.value)}>
+        <select className="aopd-records-sex-filter" aria-label="Filter by sex" value={filters.sex} onChange={(e) => updateFilter('sex', e.target.value)}>
           <option value="">All sexes</option>
           <option value={SEX.MALE}>Male</option>
           <option value={SEX.FEMALE}>Female</option>
         </select>
-        <select className="aopd-records-age-filter" value={filters.ageGroup} onChange={(e) => updateFilter('ageGroup', e.target.value)}>
+        <select className="aopd-records-age-filter" aria-label="Filter by age group" value={filters.ageGroup} onChange={(e) => updateFilter('ageGroup', e.target.value)}>
           <option value="">All age groups</option>
           {ADULT_AGE_GROUPS.map((group) => (
             <option key={group} value={group}>
@@ -522,12 +518,12 @@ export default function PatientRecords() {
           value={filters.date}
           onChange={(value) => updateFilter('date', value)}
         />
-        <select className="aopd-records-category-filter" value={filters.opdCategory} onChange={(e) => updateFilter('opdCategory', e.target.value)}>
+        <select className="aopd-records-category-filter" aria-label="Filter by OPD category" value={filters.opdCategory} onChange={(e) => updateFilter('opdCategory', e.target.value)}>
           <option value="">All OPD categories</option>
           <option value={OPD_CATEGORY.ADULT}>OPD</option>
           <option value={OPD_CATEGORY.OUTSIDE}>Outside OPD Categories</option>
         </select>
-        <select className="aopd-records-status-filter" value={filters.status} onChange={(e) => updateFilter('status', e.target.value)}>
+        <select className="aopd-records-status-filter" aria-label="Filter by reporting status" value={filters.status} onChange={(e) => updateFilter('status', e.target.value)}>
           <option value="">All reporting status</option>
           <option value="adult">Included in OPD report</option>
           <option value="outside">Outside reporting age groups</option>
@@ -539,13 +535,13 @@ export default function PatientRecords() {
         )}
       </div>
 
-      {searchLoading && <p role="status">Searching facility records in the cloud…</p>}
-      {searchError && <p className="aopd-error" role="alert">{searchError}</p>}
-      {actionMessage && <p className={actionMessageIsError ? 'aopd-error' : 'aopd-success'} role={actionMessageIsError ? 'alert' : 'status'}>{actionMessage}</p>}
+      {searchLoading && <p className="aopd-records-feedback" role="status">Searching facility records in the cloud…</p>}
+      {searchError && <p className="aopd-records-feedback aopd-error" role="alert">{searchError}</p>}
+      {actionMessage && <p className={`aopd-records-feedback ${actionMessageIsError ? 'aopd-error' : 'aopd-success'}`} role={actionMessageIsError ? 'alert' : 'status'}>{actionMessage}</p>}
 
       {canManageFacility && filtered.length > 0 && (
         <div className="aopd-records-bulk-toolbar">
-          <span>
+          <span className="aopd-records-selected-summary">
             {selectedCount > 0
               ? `${selectedCount} encounter${selectedCount === 1 ? '' : 's'} selected`
               : 'Select encounters to delete them together.'}
@@ -556,7 +552,7 @@ export default function PatientRecords() {
             onClick={handleDeleteSelected}
             disabled={selectedCount === 0 || deletingSelected || searchLoading}
           >
-            {deletingSelected ? 'Deleting…' : `Delete selected${selectedCount ? ` (${selectedCount})` : ''}`}
+            {deletingSelected ? 'Deleting…' : 'Delete selected'}
           </button>
         </div>
       )}

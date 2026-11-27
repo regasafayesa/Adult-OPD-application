@@ -1,10 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import DiagnosisAutocomplete from '../components/common/DiagnosisAutocomplete';
 import HelpHint from '../components/common/HelpHint';
 import { OPD_CATEGORY, SEX } from '../constants';
 import { useAdultOpd } from '../context/AdultOpdContext';
 import { retainPendingRecords } from '../services/batchInsert.mjs';
 import { createId } from '../services/storage';
+import AggregateEntry from './AggregateEntry';
 import { classifyAge } from '../utils/ageClassification';
 import {
   daysInEthiopianMonth,
@@ -32,6 +34,12 @@ function getInitialEthiopianDate(isoDate) {
 }
 
 export default function PatientEntry({ editingRecord, onDone }) {
+  const location = useLocation();
+  const [entryMode, setEntryMode] = useState(() =>
+    location.state?.entryMode === 'aggregate' || location.state?.aggregateEdit
+      ? 'aggregate'
+      : 'individual'
+  );
   const {
     diagnoses,
     addRecords,
@@ -218,16 +226,43 @@ export default function PatientEntry({ editingRecord, onDone }) {
         <div>
           <h2>{editingRecord ? 'Edit encounter' : 'Patient entry'}</h2>
           <p className="aopd-lede">
-            Record each OPD encounter once. Age group and OPD category are calculated automatically. Do not enter
-            patient names or other identifiers.
+            {entryMode === 'aggregate'
+              ? 'Enter monthly registration-book counts by diagnosis, age group, and sex. These summaries remain separate from individual patient records.'
+              : <>Record each OPD encounter once. Age group and OPD category are calculated automatically. Do not enter
+                patient names or other identifiers.</>}
           </p>
         </div>
         <div className="aopd-entry-help">
-          <HelpHint label="Age and diagnosis">Enter age as a whole number of years and choose an active diagnosis from the suggestions. Individual encounters under age 5 are outside OPD report categories; use registration-book counts for the under-five report columns.</HelpHint>
+          <HelpHint label={entryMode === 'aggregate' ? 'Registration-book counts' : 'Age and diagnosis'}>
+            {entryMode === 'aggregate'
+              ? 'Enter counts from the registration book only for cases not already included as individual encounters. Counts are stored separately and do not create patient records.'
+              : 'Enter age as a whole number of years and choose an active diagnosis from the suggestions. Individual encounters under age 5 are outside OPD report categories; use registration-book counts for the under-five report columns.'}
+          </HelpHint>
         </div>
       </header>
 
-      <form className="aopd-entry" onSubmit={handleSubmit}>
+      {!editingRecord && (
+        <div className="aopd-entry-mode-switch" role="group" aria-label="Choose entry type">
+          <button
+            type="button"
+            className={entryMode === 'individual' ? 'is-active' : ''}
+            aria-pressed={entryMode === 'individual'}
+            onClick={() => setEntryMode('individual')}
+          >
+            Individual patient
+          </button>
+          <button
+            type="button"
+            className={entryMode === 'aggregate' ? 'is-active' : ''}
+            aria-pressed={entryMode === 'aggregate'}
+            onClick={() => setEntryMode('aggregate')}
+          >
+            Registration-book counts
+          </button>
+        </div>
+      )}
+
+      <form className="aopd-entry" hidden={!editingRecord && entryMode !== 'individual'} onSubmit={handleSubmit}>
         <div className="aopd-entry-ethiopian-date">
           <span className="aopd-entry-field-label">Encounter Date (Ethiopian Calendar)</span>
           <div className="aopd-entry-ethiopian-date-fields">
@@ -394,7 +429,7 @@ export default function PatientEntry({ editingRecord, onDone }) {
       </form>
 
       {!editingRecord && (
-        <section className="aopd-pending" aria-labelledby="aopd-pending-heading">
+        <section className="aopd-pending" hidden={entryMode !== 'individual'} aria-labelledby="aopd-pending-heading">
           <div className="aopd-pending-heading">
             <div>
               <h3 id="aopd-pending-heading">Pending encounters ({pendingRecords.length})</h3>
@@ -474,6 +509,11 @@ export default function PatientEntry({ editingRecord, onDone }) {
             </p>
           )}
         </section>
+      )}
+      {!editingRecord && (
+        <div className="aopd-entry-aggregate-mode" hidden={entryMode !== 'aggregate'}>
+          <AggregateEntry embedded />
+        </div>
       )}
     </div>
   );

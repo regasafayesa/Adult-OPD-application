@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ethiopianDateToGregorianISO } from '../utils/ethiopianCalendar.js';
+import { createDiagnosisColorMap } from './diagnosisColors.mjs';
 import { buildDailyDiagnosisReport } from './dailyDiagnosisReport.mjs';
 import { createDailyDiagnosisReportPdf } from './dailyDiagnosisReportPdf.mjs';
+
+function pdfRgbOperator(color, precision = 3) {
+  return `${color.map((channel) => Number((channel / 255).toFixed(precision))).join(' ')} rg`;
+}
 
 const diagnoses = [
   { id: 'official:amoebiasis', code: '1A07', name: 'Amoebiasis', active: true },
@@ -121,9 +126,39 @@ test('generates a paginated A4 PDF with patient columns, repeated headings, and 
   assert.ok(output.includes('Page 1 of'));
   assert.ok(output.includes('Page 2 of'));
   assert.ok(pdf.internal.getNumberOfPages() > 1);
+  const amoebiasisColors = createDiagnosisColorMap(['Amoebiasis']).get('amoebiasis');
+  for (let page = 1; page <= pdf.internal.getNumberOfPages(); page += 1) {
+    const pageContent = pdf.internal.pages[page].join('');
+    assert.ok(pageContent.includes(pdfRgbOperator(amoebiasisColors.text)));
+    assert.ok(pageContent.includes(pdfRgbOperator(amoebiasisColors.background, 2)));
+  }
   assert.equal(
     (output.match(/Diagnosis Code/g) || []).length,
     pdf.internal.getNumberOfPages()
   );
   assert.ok(pdf.internal.pageSize.getWidth() > pdf.internal.pageSize.getHeight());
+});
+
+test('separates diagnosis groups with a subtle top border', async () => {
+  const records = ['Amoebiasis', 'Pneumonia'].map((diagnosisName, index) => ({
+    number: index + 1,
+    diagnosisCode: '',
+    diagnosisName,
+    age: 30,
+    sex: 'Female',
+    date: 'Tikimt 1, 2019',
+  }));
+  const pdf = await createDailyDiagnosisReportPdf({
+    records,
+    monthName: 'Tikimt',
+    year: 2019,
+  });
+  const pageContent = pdf.internal.pages[1].join('');
+  const colors = createDiagnosisColorMap(records.map(({ diagnosisName }) => diagnosisName));
+
+  assert.ok(pageContent.includes('1. w'));
+  for (const { text, background } of colors.values()) {
+    assert.ok(pageContent.includes(pdfRgbOperator(text)));
+    assert.ok(pageContent.includes(pdfRgbOperator(background, 2)));
+  }
 });

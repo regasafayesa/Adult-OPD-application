@@ -472,3 +472,13 @@
     transition-duration: .01ms !important;
   }
 }
+
+.aopd-aggregate-page.is-embedded {
+  width: 100%;
+  max-width: none;
+  gap: 0.85rem;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}

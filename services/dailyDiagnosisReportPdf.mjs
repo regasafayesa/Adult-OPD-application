@@ -1,3 +1,5 @@
+import { createDiagnosisColorMap, normalizeDiagnosisName } from './diagnosisColors.mjs';
+
 export async function createDailyDiagnosisReportPdf(report) {
   const { jsPDF } = await import('jspdf');
   const autoTable = (await import('jspdf-autotable')).default;
@@ -24,17 +26,39 @@ export async function createDailyDiagnosisReportPdf(report) {
     });
   };
 
+  const diagnosisColors = createDiagnosisColorMap(
+    report.records.map((record) => record.diagnosisName)
+  );
+  let previousDiagnosisName = null;
+
   autoTable(doc, {
     startY: 72,
     head: [['No.', 'Diagnosis Code', 'Diagnosis Name', 'Age', 'Sex', 'Ethiopian Date']],
-    body: report.records.map((record) => [
-      record.number,
-      record.diagnosisCode || '—',
-      record.diagnosisName,
-      record.age ?? '',
-      record.sex ?? '',
-      record.date,
-    ]),
+    body: report.records.map((record) => {
+      const diagnosisName = normalizeDiagnosisName(record.diagnosisName);
+      const colors = diagnosisColors.get(diagnosisName);
+      const startsDiagnosisGroup = previousDiagnosisName !== null
+        && diagnosisName !== previousDiagnosisName;
+      previousDiagnosisName = diagnosisName;
+      const rowStyles = {
+        fillColor: colors?.background,
+        lineColor: startsDiagnosisGroup ? [165, 180, 171] : undefined,
+        lineWidth: startsDiagnosisGroup
+          ? { top: 1, right: 0.4, bottom: 0.4, left: 0.4 }
+          : undefined,
+      };
+      return [
+        { content: record.number, styles: rowStyles },
+        { content: record.diagnosisCode || '—', styles: rowStyles },
+        {
+          content: record.diagnosisName,
+          styles: { ...rowStyles, textColor: colors?.text, fontStyle: 'bold' },
+        },
+        { content: record.age ?? '', styles: rowStyles },
+        { content: record.sex ?? '', styles: rowStyles },
+        { content: record.date, styles: rowStyles },
+      ];
+    }),
     showHead: 'everyPage',
     theme: 'grid',
     styles: {

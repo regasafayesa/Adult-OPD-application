@@ -246,7 +246,7 @@ function summaryStatus(row, year, month, diagnoses, existing, allRows) {
     && Number(item.reportingMonth) === Number(month)
     && item.diagnosisId === row.diagnosisId
   )) {
-    errors.conflict = 'A saved summary already exists for this diagnosis and reporting month. Reconcile it in Aggregate Entry before importing this sheet.';
+    errors.conflict = 'A saved summary already exists for this diagnosis and reporting month. Reconcile it in Patient Entry under Registration-book counts before importing this sheet.';
   }
   if (allRows.some((item) => item.id !== row.id && item.diagnosisId && item.diagnosisId === row.diagnosisId)) {
     errors.duplicate = 'The document contains this diagnosis more than once. Resolve the duplicate rows before importing.';
@@ -620,7 +620,7 @@ export default function DocumentScanner() {
       const result = await saveMonthlyDiagnosisCounts(summaries);
       if (!result.ok) throw new Error(result.error);
       if (result.errors.length > 0 || result.savedRecords.length !== summaries.length) {
-        setError('The cloud did not confirm every summary. Review Aggregate Entry and import history before retrying.');
+        setError('The cloud did not confirm every summary. Review Patient Entry under Registration-book counts and import history before retrying.');
         return;
       }
       await markImported(result.savedRecords.length);
@@ -1032,7 +1032,7 @@ export default function DocumentScanner() {
                       {extraction.summaries.length} diagnosis row(s) · Female {aggregateTotals.hasMissingCells ? 'at least ' : ''}{aggregateTotals.female} · Male {aggregateTotals.hasMissingCells ? 'at least ' : ''}{aggregateTotals.male} · Overall {aggregateTotals.hasMissingCells ? 'at least ' : ''}{aggregateTotals.overall} · {invalidSummaryCount} row(s) need correction
                     </p>
                   )}
-                  <p className="aopd-warn-text">A matching saved diagnosis/month blocks import to prevent overwriting or double-counting. Reconcile it in Aggregate Entry first.</p>
+                  <p className="aopd-warn-text">A matching saved diagnosis/month blocks import to prevent overwriting or double-counting. Reconcile it in Patient Entry under Registration-book counts first.</p>
                   {extraction.notes?.map((note, index) => <p className="aopd-warn-text" key={index}>{note}</p>)}
                 </>
               )}

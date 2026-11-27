@@ -198,12 +198,12 @@ batches of up to 100 encounters per request. Entries remain pending until their
 IDs and values are confirmed; an interrupted save is checked against those IDs
 before a retry so already-saved encounters are not submitted again.
 
-The separate **Aggregate Entry** page records monthly registration-book
-counts without adding a section to Patient Entry. Select a diagnosis using the
-existing catalog search, choose the reporting year and month, and enter Female
-and Male values for the six age groups. Under-five totals are allowed here but
-are never saved as individual encounters. Multiple diagnoses can be queued,
-reviewed, edited, removed, and batch-saved. On the Monthly Report, aggregate counts are added to
+The **Patient Entry** page also includes a **Registration-book counts** mode
+for monthly aggregate counts. Select a diagnosis using the existing catalog
+search, choose the reporting year and month, and enter Female and Male values
+for the six age groups. Under-five totals are allowed here but are never saved
+as individual encounters. Multiple diagnoses can be queued, reviewed, edited,
+removed, and batch-saved. On the Monthly Report, aggregate counts are added to
 the same diagnosis and sex/age tally cells as individual encounters; Excel,
 PDF, and Print use that same merged tally. The database migration is
 `supabase/migrations/20261024_monthly_diagnosis_counts.sql`; review it and apply
@@ -223,7 +223,7 @@ Facility owners, administrators, and data-entry users can write these
 summaries; viewers can only read them.
 Clearing encounters does not delete registration-book summaries. Facility
 owners and administrators can clear saved aggregate summaries for a selected
-reporting period separately from the Aggregate Entry page.
+reporting period from Patient Records under Saved aggregate summaries.
 
 The ESV-1 catalog is shared through `public.official_diagnoses`; facility
 custom diagnoses remain isolated in `public.diagnoses`. Authorized facility

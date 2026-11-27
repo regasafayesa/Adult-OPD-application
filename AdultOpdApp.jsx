@@ -5,7 +5,6 @@ import { AdultOpdProvider, useAdultOpd } from './context/AdultOpdContext';
 import Diagnoses from './pages/Diagnoses';
 import Dashboard from './pages/Dashboard';
 import MonthlyReport from './pages/MonthlyReport';
-import AggregateEntry from './pages/AggregateEntry';
 import DocumentScanner from './pages/DocumentScanner';
 import PatientEntry from './pages/PatientEntry';
 import PatientRecords from './pages/PatientRecords';
@@ -466,7 +465,7 @@ function AdultOpdRoutes({
         <Route path="/" element={<Navigate to="/adult-opd" replace />} />
         <Route path="/adult-opd" element={<Dashboard />} />
         <Route path="/adult-opd/entry" element={role === 'viewer' ? <Navigate to="/adult-opd" replace /> : <PatientEntry />} />
-        <Route path="/adult-opd/aggregate-entry" element={role === 'viewer' ? <Navigate to="/adult-opd" replace /> : <AggregateEntry />} />
+        <Route path="/adult-opd/aggregate-entry" element={<Navigate to="/adult-opd/entry" replace state={{ entryMode: 'aggregate' }} />} />
         <Route path="/adult-opd/document-scanner" element={['owner', 'admin', 'data_entry'].includes(role) ? <DocumentScanner /> : <Navigate to="/adult-opd" replace />} />
         <Route path="/adult-opd/records" element={<PatientRecords />} />
         <Route path="/adult-opd/monthly" element={<MonthlyReport />} />

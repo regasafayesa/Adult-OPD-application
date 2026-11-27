@@ -26,7 +26,7 @@ const HELP_TOPICS = [
         title: 'Demo data',
         paragraphs: [
           'Authorized staff can load labelled demo encounters or clear demo encounters. Demo records are clearly marked and should not be treated as real facility data.',
-          'Clearing demo encounters does not clear registration-book summaries. Those are managed separately in Aggregate Entry.',
+          'Clearing demo encounters does not clear registration-book summaries. Manage those separately in Patient Records under Saved aggregate summaries.',
         ],
       },
     ],
@@ -141,7 +141,7 @@ const HELP_TOPICS = [
                 : `${label}; classified from individual encounters or entered as an aggregate`,
           ]),
         },
-        note: 'Patient Entry records age in whole years and requires age 5 or older; the individual OPD report includes ages 5 and above (5–14, 15–29, 30–64, and 65+). Any pre-existing or imported record under age 5 is outside the individual OPD categories and is excluded from this report. Use Aggregate Entry to supply the Below 1 year and 12–59 months columns from the registration book.',
+        note: 'Patient Entry records age in whole years and requires age 5 or older; the individual OPD report includes ages 5 and above (5–14, 15–29, 30–64, and 65+). Any pre-existing or imported record under age 5 is outside the individual OPD categories and is excluded from this report. Use the Registration-book counts mode in Patient Entry to supply the Below 1 year and 12–59 months columns from the registration book.',
       },
       {
         title: '3. How individual encounters contribute',
@@ -153,7 +153,7 @@ const HELP_TOPICS = [
       {
         title: '4. How registration-book aggregates contribute',
         steps: [
-          'Open Aggregate Entry (Registration-book counts), select the reporting month and year, and choose an active diagnosis.',
+          'Open Patient Entry and select Registration-book counts. Choose the reporting month and year, then select an active diagnosis.',
           'Choose one age band and sex, enter the number of cases from the month’s registration-book summary, then add it to the pending queue.',
           'Repeat for each diagnosis, age band, and sex with cases. Review the pending counts and select Save All. Confirm the saved summaries appear for the selected period.',
           'If you enter an optional Registration-book total, compare it with the sum of all age/sex counts for that diagnosis. A difference must be reviewed and explicitly confirmed before saving; the optional total is a check value, not an extra report count.',
@@ -199,7 +199,7 @@ const HELP_TOPICS = [
         steps: [
           'Confirm the selected reporting month and year and the facility name/location in Settings.',
           'Compare saved encounters for that period in Patient Records with source registers. Review date, diagnosis, sex, age, and the inclusion status; correct entry errors at the source record.',
-          'In Aggregate Entry, confirm that required diagnosis, sex, and age-band counts were queued and saved. Review optional book-total discrepancies, notes, save errors, and the saved summary list.',
+          'In Patient Entry under Registration-book counts, confirm that required diagnosis, sex, and age-band counts were queued and saved. Review optional book-total discrepancies, notes, save errors, and saved summaries.',
           'Review any Calculation warning above the report. It indicates that a consistency check found that individual encounter age-group, diagnosis, sex, or overall subtotals do not reconcile.',
           'If the report says aggregate counts could not load, treat the displayed result as incomplete: the page explicitly indicates when only individual encounters are available.',
           'Investigate missing diagnosis rows, unexpected zeros, abrupt changes, and duplicate cases by comparing the underlying records and registration book. A report cannot identify cases that were never entered or automatically detect overlap between its two sources.',
@@ -222,22 +222,22 @@ const HELP_TOPICS = [
     category: 'Entering data',
     summary: 'Enter monthly registration-book totals by diagnosis, age band, and sex.',
     keywords: 'aggregate registration book monthly counts diagnosis age sex cases pending queue save edit discrepancy total notes delete clear',
-    path: '/adult-opd/aggregate-entry',
+    path: '/adult-opd/entry',
     sections: [
       {
         title: 'Enter and save counts',
         steps: [
           'Set the reporting year and month, select an active diagnosis, choose an age group and sex, and enter a non-negative whole-number case count.',
           'Add the count to the pending queue. Repeat for each required diagnosis/age/sex bucket; repeated pending entries for the same bucket replace the pending value.',
-          'Review Pending counts and use Save All. Confirm that summaries appear in Saved summaries for the reporting period.',
-          'Use Edit count to correct a saved bucket. Owners and admins can clear all saved summaries for a selected month after confirming; this does not change individual encounters.',
+          'Review Pending counts and use Save All. Confirm that the summaries appear under Saved aggregate summaries in Patient Records for the reporting period.',
+          'Use Edit count to correct a saved bucket. Owners and admins can clear saved summaries for a selected month in Patient Records under Saved aggregate summaries; this does not change individual encounters.',
         ],
         note: 'The optional registration-book total is compared with the sum of entered buckets for the diagnosis. If they differ, review the source and confirm the discrepancy. Notes/source reference are optional. The comparison total itself is not added to report calculations.',
       },
       {
         title: 'How this differs from Patient Entry',
         paragraphs: [
-          'Patient Entry stores one record per visit with a date, age in years, sex, and diagnosis. Aggregate Entry stores a monthly count for a diagnosis, age band, and sex, without one record per person.',
+          'Individual patient mode stores one record per visit with a date, age in years, sex, and diagnosis. Registration-book counts mode stores a monthly count for a diagnosis, age band, and sex, without one record per person.',
           'Use one source per case in the monthly report. Combined reports add the eligible encounters and saved aggregate buckets; they do not reconcile or de-duplicate the same case entered in both.',
         ],
       },
@@ -272,7 +272,7 @@ const HELP_TOPICS = [
         title: 'Review and import monthly tally sheets',
         steps: [
           'Select the reporting month and year, then verify the diagnosis and each Female/Male age-band count against the source sheet.',
-          'Correct invalid rows and review any difference between a registration-book total and the sum of its age/sex counts. A matching saved diagnosis and month must be reconciled in Aggregate Entry before import.',
+          'Correct invalid rows and review any difference between a registration-book total and the sum of its age/sex counts. Reconcile a matching saved diagnosis and month in Patient Entry under Registration-book counts before import.',
           'Confirm that you reviewed the source, then choose Accept and Import. Wait for the saved confirmation.',
         ],
         note: 'Monthly tally imports create registration-book summaries. They are combined with eligible individual encounters in reports, so do not import the same cases through both sources.',

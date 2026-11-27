@@ -5,7 +5,6 @@ import './AdultOpdLayout.css';
 const NAV_ITEMS = [
   { to: '/adult-opd', label: 'Dashboard', end: true },
   { to: '/adult-opd/entry', label: 'Patient Entry', roles: ['owner', 'admin', 'data_entry', 'local demo'] },
-  { to: '/adult-opd/aggregate-entry', label: 'Aggregate Entry', roles: ['owner', 'admin', 'data_entry', 'local demo'] },
   { to: '/adult-opd/document-scanner', label: 'AI Document Scanner', roles: ['owner', 'admin', 'data_entry'] },
   { to: '/adult-opd/records', label: 'Patient Records' },
   { to: '/adult-opd/monthly', label: 'Monthly Report' },

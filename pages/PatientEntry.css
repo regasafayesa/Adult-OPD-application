@@ -533,16 +533,18 @@
 }
 
 .aopd-entry-page .aopd-pending-table .aopd-row-actions {
-  min-width: 138px;
+  min-width: 118px;
   flex-wrap: nowrap;
   gap: 0.4rem;
 }
 
 .aopd-entry-page .aopd-pending-table .aopd-row-actions button {
+  width: auto;
+  min-width: 0;
   min-height: 34px;
   border: 1px solid #d5e0e6;
   border-radius: 7px;
-  padding: 0.38rem 0.58rem;
+  padding: 0.38rem 0.42rem;
   background: #fff;
   color: #35556a;
   font-size: 0.76rem;
@@ -630,8 +632,9 @@
   }
 
   .aopd-entry-page .aopd-actions > .aopd-btn {
-    flex: 1 1 100%;
-    width: 100%;
+    flex: 0 0 auto;
+    width: fit-content;
+    max-width: 100%;
   }
 
   .aopd-entry-page .aopd-pending-heading {
@@ -639,7 +642,9 @@
   }
 
   .aopd-entry-page .aopd-pending-heading > .aopd-btn {
-    width: 100%;
+    width: fit-content;
+    max-width: 100%;
+    align-self: flex-start;
   }
 }
 
@@ -670,5 +675,605 @@
   .aopd-entry-page *::after {
     scroll-behavior: auto;
     transition-duration: 0.01ms;
+  }
+}
+
+
+/* --------------------------------------------------------------------------
+   Patient Entry visual refinement
+   Scoped to .aopd-entry-page so other application pages are unaffected.
+   -------------------------------------------------------------------------- */
+.aopd-entry-page {
+  --entry-ink: #1d3145;
+  --entry-muted: #647789;
+  --entry-border: #d9e3e9;
+  --entry-green: #167452;
+  --entry-green-dark: #105b40;
+  --entry-green-soft: #edf7f1;
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding: 0.45rem 0 1.5rem;
+  color: var(--entry-ink);
+}
+
+.aopd-entry-page .aopd-entry-intro {
+  align-items: center;
+  gap: 1rem;
+  margin: 0 0 1rem;
+}
+
+.aopd-entry-page .aopd-entry-intro h2 {
+  margin: 0 0 0.4rem;
+  color: #172f45;
+  font-size: clamp(1.45rem, 2vw, 1.8rem);
+  font-weight: 780;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.aopd-entry-page .aopd-entry-intro .aopd-lede {
+  max-width: 78ch;
+  color: #637789;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.aopd-entry-page > .aopd-entry {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.05rem;
+  border: 1px solid #dce6eb;
+  border-radius: 16px;
+  padding: clamp(1rem, 2.1vw, 1.55rem);
+  background: #fff;
+  box-shadow: 0 8px 26px rgba(23, 48, 66, 0.055);
+}
+
+/* Encounter date: a clear section with three equal, stacked controls. */
+.aopd-entry-page .aopd-entry-ethiopian-date {
+  grid-column: span 7;
+  gap: 0.8rem;
+  border: 1px solid #d8e8de;
+  border-radius: 13px;
+  padding: 1rem;
+  background: linear-gradient(135deg, #f3f9f5 0%, #fbfdfb 100%);
+}
+
+.aopd-entry-page .aopd-entry-field-label {
+  color: #234b39;
+  font-size: 0.9rem;
+  font-weight: 760;
+}
+
+.aopd-entry-page .aopd-entry-ethiopian-date-fields {
+  width: 100%;
+  max-width: none;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.3fr) minmax(0, 0.8fr);
+  gap: 0.75rem;
+}
+
+.aopd-entry-page .aopd-entry-ethiopian-date-fields label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+  color: #586f62;
+  font-size: 0.76rem;
+  font-weight: 730;
+}
+
+.aopd-entry-page .aopd-entry-ethiopian-date-fields input,
+.aopd-entry-page .aopd-entry-ethiopian-date-fields select,
+.aopd-entry-page .aopd-entry-age > input,
+.aopd-entry-page .aopd-entry-diagnosis .aopd-autocomplete,
+.aopd-entry-page .aopd-entry-diagnosis .aopd-autocomplete > input,
+.aopd-entry-page .aopd-entry-diagnosis input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border: 1px solid #cbd9e1;
+  border-radius: 9px;
+  background-color: #fff;
+  color: #203548;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.aopd-entry-page .aopd-entry-ethiopian-date-fields input,
+.aopd-entry-page .aopd-entry-ethiopian-date-fields select,
+.aopd-entry-page .aopd-entry-age > input,
+.aopd-entry-page .aopd-entry-diagnosis .aopd-autocomplete > input,
+.aopd-entry-page .aopd-entry-diagnosis input {
+  padding: 0.65rem 0.78rem;
+}
+
+.aopd-entry-page .aopd-entry-ethiopian-date-fields input:hover,
+.aopd-entry-page .aopd-entry-ethiopian-date-fields select:hover,
+.aopd-entry-page .aopd-entry-age > input:hover,
+.aopd-entry-page .aopd-entry-diagnosis input:hover {
+  border-color: #91b9a1;
+}
+
+.aopd-entry-page .aopd-entry-ethiopian-date-fields input:focus-visible,
+.aopd-entry-page .aopd-entry-ethiopian-date-fields select:focus-visible,
+.aopd-entry-page .aopd-entry-age > input:focus-visible,
+.aopd-entry-page .aopd-entry-diagnosis input:focus-visible {
+  border-color: var(--entry-green);
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(22, 116, 82, 0.13);
+}
+
+.aopd-entry-page .aopd-entry-date-preview {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 30px;
+  border: 1px solid #cfe4d6;
+  border-radius: 999px;
+  padding: 0.3rem 0.72rem;
+  background: #eaf5ee;
+  color: #176548;
+  font-size: 0.8rem;
+  font-weight: 740;
+}
+
+/* Age occupies the remaining space beside the Ethiopian date panel. */
+.aopd-entry-page .aopd-entry-age {
+  grid-column: span 5;
+  align-self: start;
+  padding-top: 0.1rem;
+}
+
+.aopd-entry-page .aopd-entry > label {
+  gap: 0.48rem;
+  color: #30485c;
+  font-size: 0.83rem;
+  font-weight: 740;
+}
+
+.aopd-entry-page .aopd-entry-age > input {
+  min-height: 48px;
+}
+
+/* Sex and diagnosis share one balanced row instead of leaving a narrow field. */
+.aopd-entry-page .aopd-entry-sex {
+  grid-column: span 5;
+  min-height: 76px;
+  align-self: stretch;
+  align-content: center;
+  gap: 0.5rem;
+  border: 1px solid #dce5eb;
+  border-radius: 11px;
+  padding: 0.55rem 0.8rem 0.7rem;
+  background: #fbfcfd;
+}
+
+.aopd-entry-page .aopd-entry-sex legend {
+  padding-inline: 0.25rem;
+  color: #30485c;
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.aopd-entry-page .aopd-entry-sex .aopd-inline {
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0.35rem 0.65rem;
+  color: #40576a;
+  font-size: 0.84rem;
+  font-weight: 670;
+}
+
+.aopd-entry-page .aopd-entry-sex .aopd-inline:has(input:checked) {
+  border-color: #c7e0d0;
+  background: #eaf5ee;
+  color: #155f43;
+}
+
+.aopd-entry-page .aopd-entry-sex input[type="radio"] {
+  accent-color: var(--entry-green);
+}
+
+.aopd-entry-page .aopd-entry-diagnosis {
+  grid-column: span 7;
+  min-width: 0;
+  align-self: stretch;
+  z-index: 10;
+}
+
+.aopd-entry-page .aopd-entry-diagnosis .aopd-autocomplete {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.aopd-entry-page .aopd-entry-diagnosis .aopd-autocomplete > input,
+.aopd-entry-page .aopd-entry-diagnosis input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+}
+
+.aopd-entry-page .aopd-entry-diagnosis input::placeholder {
+  color: #8493a0;
+  opacity: 1;
+}
+
+.aopd-entry-page .aopd-autocomplete-list {
+  z-index: 60;
+  max-height: min(22rem, 55vh);
+  overflow-y: auto;
+  border: 1px solid #d2dfd8;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 16px 34px rgba(25, 48, 39, 0.16);
+}
+
+.aopd-entry-page .aopd-autocomplete-list button {
+  min-height: 42px;
+  border-radius: 7px;
+  padding: 0.62rem 0.75rem;
+  text-align: left;
+}
+
+.aopd-entry-page .aopd-autocomplete-list button:hover,
+.aopd-entry-page .aopd-autocomplete-list button.is-active {
+  background: #edf7f1;
+  color: #145f42;
+}
+
+/* Automatic classification: clear, compact information panel. */
+.aopd-entry-page .aopd-classification {
+  gap: 0.75rem;
+  border: 1px solid #d4e5da;
+  border-radius: 13px;
+  padding: 1rem 1.1rem;
+  background: linear-gradient(115deg, #f0f7f2 0%, #fbfdfb 78%);
+}
+
+.aopd-entry-page .aopd-classification h3 {
+  color: #1e4b37;
+  font-size: 0.94rem;
+}
+
+.aopd-entry-page .aopd-classification > p {
+  color: #647789;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.aopd-entry-page .aopd-classification dl {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.aopd-entry-page .aopd-classification dl > div {
+  border: 1px solid #dce9df;
+  border-left: 3px solid #6eaa84;
+  border-radius: 9px;
+  padding: 0.7rem 0.8rem;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.aopd-entry-page .aopd-classification dt {
+  color: #687d70;
+  font-size: 0.73rem;
+}
+
+.aopd-entry-page .aopd-classification dd {
+  color: #214633;
+  font-size: 0.91rem;
+}
+
+/* Primary action and feedback. */
+.aopd-entry-page .aopd-actions {
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.aopd-entry-page .aopd-btn {
+  min-height: 46px;
+  border-radius: 9px;
+  padding: 0.72rem 0.8rem;
+  font-size: 0.88rem;
+  font-weight: 750;
+}
+
+.aopd-entry-page .aopd-entry > .aopd-actions > .aopd-btn:not(.secondary),
+.aopd-entry-page .aopd-pending-heading > .aopd-btn {
+  border-color: var(--entry-green);
+  background: var(--entry-green);
+  box-shadow: 0 3px 9px rgba(22, 116, 82, 0.15);
+  color: #fff;
+}
+
+.aopd-entry-page .aopd-entry > .aopd-actions > .aopd-btn:not(.secondary):hover:not(:disabled),
+.aopd-entry-page .aopd-pending-heading > .aopd-btn:hover:not(:disabled) {
+  border-color: var(--entry-green-dark);
+  background: var(--entry-green-dark);
+}
+
+.aopd-entry-page .aopd-entry .aopd-error,
+.aopd-entry-page .aopd-entry > .aopd-success {
+  border-radius: 9px;
+  padding: 0.65rem 0.8rem;
+  line-height: 1.5;
+}
+
+/* Pending queue retains its existing behavior with a more polished table. */
+.aopd-entry-page .aopd-pending {
+  gap: 1rem;
+  margin-top: 1rem;
+  border: 1px solid #dce5eb;
+  border-radius: 15px;
+  padding: clamp(0.9rem, 1.8vw, 1.25rem);
+  background: #fff;
+  box-shadow: 0 7px 22px rgba(28, 52, 72, 0.045);
+}
+
+.aopd-entry-page .aopd-pending-heading h3 {
+  color: #1d3a50;
+  font-size: 1.02rem;
+}
+
+.aopd-entry-page .aopd-pending .aopd-table-wrap {
+  border-color: #e0e8ed;
+  border-radius: 11px;
+}
+
+.aopd-entry-page .aopd-pending-table th {
+  padding: 0.75rem 0.8rem;
+  background: #f1f6f4;
+  color: #496355;
+}
+
+.aopd-entry-page .aopd-pending-table td {
+  padding: 0.72rem 0.8rem;
+}
+
+/* Tablet: keep date controls together; stack the remaining fields cleanly. */
+@media (max-width: 900px) {
+  .aopd-entry-page > .aopd-entry {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .aopd-entry-page .aopd-entry-ethiopian-date {
+    grid-column: 1 / -1;
+  }
+
+  .aopd-entry-page .aopd-entry-age {
+    grid-column: span 3;
+  }
+
+  .aopd-entry-page .aopd-entry-sex {
+    grid-column: span 3;
+  }
+
+  .aopd-entry-page .aopd-entry-diagnosis {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 620px) {
+  .aopd-entry-page {
+    padding-top: 0.25rem;
+  }
+
+  .aopd-entry-page .aopd-entry-intro {
+    align-items: flex-start;
+    margin-bottom: 0.8rem;
+  }
+
+  .aopd-entry-page .aopd-entry-intro h2 {
+    font-size: 1.45rem;
+  }
+
+  .aopd-entry-page .aopd-entry-intro .aopd-lede {
+    font-size: 0.86rem;
+  }
+
+  .aopd-entry-page > .aopd-entry {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+    padding: 0.85rem;
+  }
+
+  .aopd-entry-page .aopd-entry-ethiopian-date,
+  .aopd-entry-page .aopd-entry-age,
+  .aopd-entry-page .aopd-entry-sex,
+  .aopd-entry-page .aopd-entry-diagnosis,
+  .aopd-entry-page .aopd-classification,
+  .aopd-entry-page .aopd-actions {
+    grid-column: 1 / -1;
+  }
+
+  .aopd-entry-page .aopd-entry-ethiopian-date {
+    padding: 0.8rem;
+  }
+
+  .aopd-entry-page .aopd-entry-ethiopian-date-fields {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 0.75fr);
+    gap: 0.45rem;
+  }
+
+  .aopd-entry-page .aopd-entry-ethiopian-date-fields input,
+  .aopd-entry-page .aopd-entry-ethiopian-date-fields select {
+    padding-inline: 0.5rem;
+    font-size: 0.84rem;
+  }
+
+  .aopd-entry-page .aopd-entry-sex {
+    min-height: 68px;
+  }
+
+  .aopd-entry-page .aopd-classification dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aopd-entry-page .aopd-actions > .aopd-btn {
+    flex: 0 0 auto;
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  .aopd-entry-page .aopd-pending-heading {
+    align-items: stretch;
+  }
+
+  .aopd-entry-page .aopd-pending-heading > .aopd-btn {
+    width: fit-content;
+    max-width: 100%;
+    align-self: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aopd-entry-page *,
+  .aopd-entry-page *::before,
+  .aopd-entry-page *::after {
+    scroll-behavior: auto;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* -------------------------------------------------------------------------
+   Patient Entry field sizing refinement
+   Keeps the Ethiopian date, age, sex, and diagnosis controls proportional.
+   ------------------------------------------------------------------------- */
+.aopd-entry-page > .aopd-entry {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 1rem;
+  row-gap: 1rem;
+}
+
+/* First row: date gets room for its three controls; age uses the remaining width. */
+.aopd-entry-page .aopd-entry-ethiopian-date {
+  grid-column: span 7;
+  width: 100%;
+  min-width: 0;
+}
+
+.aopd-entry-page .aopd-entry-age {
+  grid-column: span 5;
+  width: 100%;
+  min-width: 0;
+  align-self: start;
+}
+
+/* Keep year, month, and day controls balanced inside the date panel. */
+.aopd-entry-page .aopd-entry-ethiopian-date-fields {
+  width: 100%;
+  max-width: none;
+  grid-template-columns: minmax(5rem, 0.85fr) minmax(8rem, 1.35fr) minmax(5rem, 0.8fr);
+}
+
+/* Second row: compact sex selector and a wider diagnosis search field. */
+.aopd-entry-page .aopd-entry-sex {
+  grid-column: span 4;
+  width: 100%;
+  min-width: 0;
+  min-height: 4.4rem;
+  align-self: start;
+}
+
+.aopd-entry-page .aopd-entry-diagnosis {
+  grid-column: span 8;
+  width: 100%;
+  min-width: 0;
+  align-self: start;
+}
+
+.aopd-entry-page .aopd-entry-diagnosis .aopd-autocomplete,
+.aopd-entry-page .aopd-entry-diagnosis .aopd-autocomplete > input,
+.aopd-entry-page .aopd-entry-age > input {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+}
+
+/* Keep all four controls comfortable on tablets. */
+@media (max-width: 760px) {
+  .aopd-entry-page .aopd-entry-ethiopian-date {
+    grid-column: 1 / -1;
+  }
+
+  .aopd-entry-page .aopd-entry-age {
+    grid-column: span 6;
+  }
+
+  .aopd-entry-page .aopd-entry-sex {
+    grid-column: span 6;
+  }
+
+  .aopd-entry-page .aopd-entry-diagnosis {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Stack the fields cleanly on narrow phones. */
+@media (max-width: 600px) {
+  .aopd-entry-page .aopd-entry-age,
+  .aopd-entry-page .aopd-entry-sex,
+  .aopd-entry-page .aopd-entry-diagnosis {
+    grid-column: 1 / -1;
+  }
+
+  .aopd-entry-page .aopd-entry-ethiopian-date-fields {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr) minmax(0, 0.8fr);
+  }
+}
+
+.aopd-entry-page [hidden] {
+  display: none !important;
+}
+
+.aopd-entry-mode-switch {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  border: 1px solid #dce8e0;
+  border-radius: 11px;
+  padding: 0.25rem;
+  background: #edf4ef;
+}
+
+.aopd-entry-mode-switch button {
+  min-height: 38px;
+  flex: 0 1 auto;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0.45rem 0.75rem;
+  background: transparent;
+  color: #60766d;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.aopd-entry-mode-switch button.is-active {
+  border-color: #e2ebe5;
+  background: #fff;
+  color: #155e48;
+  box-shadow: 0 2px 6px rgba(24, 66, 49, 0.08);
+}
+
+.aopd-entry-mode-switch button:focus-visible {
+  outline: 3px solid rgba(24, 118, 83, 0.2);
+  outline-offset: 2px;
+}
+
+@media (max-width: 420px) {
+  .aopd-entry-mode-switch button {
+    font-size: 0.76rem;
+    padding-inline: 0.55rem;
   }
 }
