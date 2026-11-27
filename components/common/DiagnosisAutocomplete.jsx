@@ -9,19 +9,21 @@ export default function DiagnosisAutocomplete({
   inputRef,
   placeholder = 'Search diagnosis name or ESV-1 code',
   disabled = false,
+  includeInactive = false,
+  onSelect = () => {},
 }) {
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
   const wrapRef = useRef(null);
 
   const activeDiagnoses = useMemo(
-    () => diagnoses.filter((item) => item.active !== false),
-    [diagnoses]
+    () => includeInactive ? diagnoses : diagnoses.filter((item) => item.active !== false),
+    [diagnoses, includeInactive]
   );
 
   const matches = useMemo(
-    () => findDiagnosisMatches(activeDiagnoses, value),
-    [activeDiagnoses, value]
+    () => findDiagnosisMatches(activeDiagnoses, value, { includeInactive }),
+    [activeDiagnoses, includeInactive, value]
   );
   const selectedDiagnosis = useMemo(
     () => activeDiagnoses.find((item) => item.name === value),
@@ -44,6 +46,7 @@ export default function DiagnosisAutocomplete({
 
   function select(item) {
     onChange(item.name);
+    onSelect(item);
     setOpen(false);
   }
 

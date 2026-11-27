@@ -1,0 +1,88 @@
+export async function createDailyDiagnosisReportPdf(report) {
+  const { jsPDF } = await import('jspdf');
+  const autoTable = (await import('jspdf-autotable')).default;
+  const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 30;
+
+  doc.setProperties({
+    title: `Monthly Diagnosis Report - ${report.monthName} ${report.year}`,
+    subject: 'Individual patient diagnosis records',
+    author: 'Buta Bedaso Health Center',
+  });
+
+  const drawHeader = () => {
+    doc.setTextColor(25, 55, 45);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.text('MONTHLY DIAGNOSIS REPORT', pageWidth / 2, 27, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.text('Buta Bedaso Health Center', pageWidth / 2, 43, { align: 'center' });
+    doc.text(`Reporting month: ${report.monthName} ${report.year} E.C.`, pageWidth / 2, 57, {
+      align: 'center',
+    });
+  };
+
+  autoTable(doc, {
+    startY: 72,
+    head: [['No.', 'Diagnosis Code', 'Diagnosis Name', 'Age', 'Sex', 'Ethiopian Date']],
+    body: report.records.map((record) => [
+      record.number,
+      record.diagnosisCode || '—',
+      record.diagnosisName,
+      record.age ?? '',
+      record.sex ?? '',
+      record.date,
+    ]),
+    showHead: 'everyPage',
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 8,
+      cellPadding: 4,
+      overflow: 'linebreak',
+      valign: 'middle',
+      textColor: [35, 51, 45],
+      lineColor: [211, 222, 215],
+      lineWidth: 0.4,
+    },
+    headStyles: {
+      fillColor: [31, 94, 72],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      halign: 'center',
+    },
+    columnStyles: {
+      0: { cellWidth: 38, halign: 'center' },
+      1: { cellWidth: 82, halign: 'center' },
+      2: { cellWidth: 320 },
+      3: { cellWidth: 55, halign: 'center' },
+      4: { cellWidth: 75, halign: 'center' },
+      5: { cellWidth: 120, halign: 'center' },
+    },
+    margin: { left: margin, right: margin, top: 72, bottom: 38 },
+    rowPageBreak: 'avoid',
+    didDrawPage: drawHeader,
+  });
+
+  if (report.records.length === 0) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(96, 115, 104);
+    doc.text('No diagnosed patient records were found for this month.', margin, doc.lastAutoTable.finalY + 18);
+  }
+
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page += 1) {
+    doc.setPage(page);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(90, 105, 97);
+    doc.text(`Page ${page} of ${pageCount}`, pageWidth - margin, doc.internal.pageSize.getHeight() - 15, {
+      align: 'right',
+    });
+  }
+
+  return doc;
+}

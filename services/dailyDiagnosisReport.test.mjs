@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ethiopianDateToGregorianISO } from '../utils/ethiopianCalendar.js';
+import { buildDailyDiagnosisReport } from './dailyDiagnosisReport.mjs';
+import { createDailyDiagnosisReportPdf } from './dailyDiagnosisReportPdf.mjs';
+
+const diagnoses = [
+  { id: 'official:amoebiasis', code: '1A07', name: 'Amoebiasis', active: true },
+  { id: 'official:pneumonia', code: 'CA40', name: 'Pneumonia', active: true },
+  { id: 'official:typhoid', code: '1A07.1', name: 'Typhoid fever', active: false },
+];
+
+function encounter(id, year, month, day, diagnosisId, diagnosis, age, sex) {
+  return {
+    id,
+    date: ethiopianDateToGregorianISO({ year, month, day }),
+    diagnosisId,
+    diagnosis,
+    age,
+    sex,
+  };
+}
+
+test('groups each diagnosis together and sorts its individual patients by Ethiopian date', () => {
+  const records = [
+    encounter('pneumonia-new', 2018, 3, 5, 'official:pneumonia', 'Pneumonia', 46, 'Female'),
+    encounter('amoebiasis-new', 2018, 3, 8, 'official:amoebiasis', 'Amoebiasis', 28, 'Female'),
+    encounter('typhoid', 2018, 3, 10, 'official:typhoid', 'Typhoid fever', 39, 'Female'),
+    encounter('amoebiasis-old', 2018, 3, 2, 'official:amoebiasis', 'Amoebiasis', 25, 'Male'),
+    encounter('pneumonia-old', 2018, 3, 1, 'official:pneumonia', 'Pneumonia', 52, 'Male'),
+    encounter('amoebiasis-old', 2018, 3, 2, 'official:amoebiasis', 'Amoebiasis', 25, 'Male'),
+  ];
+
+  const report = buildDailyDiagnosisReport(records, diagnoses, 2018, 4);
+
+  assert.deepEqual(report.records.map((record) => [
+    record.number,
+    record.diagnosisName,
+    record.age,
+    record.sex,
+    record.date,
+  ]), [
+    [1, 'Amoebiasis', 25, 'Male', 'Hidar 2, 2018'],
+    [2, 'Amoebiasis', 28, 'Female', 'Hidar 8, 2018'],
+    [3, 'Pneumonia', 52, 'Male', 'Hidar 1, 2018'],
+    [4, 'Pneumonia', 46, 'Female', 'Hidar 5, 2018'],
+    [5, 'Typhoid fever', 39, 'Female', 'Hidar 10, 2018'],
+  ]);
+  assert.equal(new Set(report.records.map((record) => record.number)).size, 5);
+  assert.equal(report.monthName, 'Tahsas');
+});
+
+test('Hidar reporting period includes Tikimt 21 through Hidar 20 only', () => {
+  const records = [
+    encounter('start', 2018, 2, 21, 'official:amoebiasis', 'Amoebiasis', 25, 'Male'),
+    encounter('before', 2018, 2, 20, 'official:amoebiasis', 'Amoebiasis', 26, 'Male'),
+    encounter('end', 2019, 3, 20, 'official:amoebiasis', 'Amoebiasis', 27, 'Female'),
+    encounter('after', 2019, 3, 21, 'official:amoebiasis', 'Amoebiasis', 28, 'Female'),
+  ];
+
+  const report = buildDailyDiagnosisReport(records, diagnoses, 2019, 3);
+
+  assert.deepEqual(report.records.map(({ number, age, date }) => [number, age, date]), [
+    [1, 25, 'Tikimt 21, 2018'],
+    [2, 27, 'Hidar 20, 2019'],
+  ]);
+  assert.equal(report.monthName, 'Hidar');
+});
+
+test('Tikimt reporting period includes Meskerem 21 through Tikimt 20 only', () => {
+  const records = [
+    encounter('start', 2019, 1, 21, 'official:pneumonia', 'Pneumonia', 25, 'Male'),
+    encounter('before', 2019, 1, 20, 'official:pneumonia', 'Pneumonia', 26, 'Male'),
+    encounter('end', 2019, 2, 20, 'official:pneumonia', 'Pneumonia', 27, 'Female'),
+    encounter('after', 2019, 2, 21, 'official:pneumonia', 'Pneumonia', 28, 'Female'),
+  ];
+
+  const report = buildDailyDiagnosisReport(records, diagnoses, 2019, 2);
+
+  assert.deepEqual(report.records.map(({ number, age, date }) => [number, age, date]), [
+    [1, 25, 'Meskerem 21, 2019'],
+    [2, 27, 'Tikimt 20, 2019'],
+  ]);
+  assert.equal(report.monthName, 'Tikimt');
+});
+
+test('uses the patient-record diagnosis name and does not create catalog-only or empty rows', () => {
+  const record = encounter(
+    'renamed',
+    2019,
+    2,
+    5,
+    'official:amoebiasis',
+    'Patient-record diagnosis',
+    34,
+    'Female'
+  );
+  const report = buildDailyDiagnosisReport([record], diagnoses, 2019, 2);
+  const emptyReport = buildDailyDiagnosisReport([], diagnoses, 2019, 2);
+
+  assert.equal(report.records[0].diagnosisName, 'Patient-record diagnosis');
+  assert.equal(report.records[0].diagnosisCode, '1A07');
+  assert.deepEqual(emptyReport.records, []);
+});
+
+test('generates a paginated A4 PDF with patient columns, repeated headings, and page numbers', async () => {
+  const records = Array.from({ length: 40 }, (_, index) =>
+    encounter(`patient-${index}`, 2019, 2, 5, 'official:amoebiasis', 'Amoebiasis', 20 + index, 'Female')
+  );
+  const report = buildDailyDiagnosisReport(records, diagnoses, 2019, 2);
+  const pdf = await createDailyDiagnosisReportPdf(report);
+  const output = Buffer.from(pdf.output('arraybuffer')).toString('latin1');
+
+  assert.equal(output.slice(0, 4), '%PDF');
+  assert.ok(output.includes('Buta Bedaso Health Center'));
+  assert.ok(output.includes('MONTHLY DIAGNOSIS REPORT'));
+  assert.ok(output.includes('Diagnosis Code'));
+  assert.ok(output.includes('Diagnosis Name'));
+  assert.ok(output.includes('Ethiopian Date'));
+  assert.ok(output.includes('Tikimt 5, 2019'));
+  assert.ok(output.includes('Page 1 of'));
+  assert.ok(output.includes('Page 2 of'));
+  assert.ok(pdf.internal.getNumberOfPages() > 1);
+  assert.ok(pdf.internal.pageSize.getWidth() > pdf.internal.pageSize.getHeight());
+});

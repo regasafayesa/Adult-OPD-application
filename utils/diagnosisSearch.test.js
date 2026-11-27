@@ -50,6 +50,10 @@ describe('findDiagnosisMatches', () => {
     expect(findDiagnosisMatches(diagnoses, '')).toEqual([]);
   });
 
+  test('can include inactive diagnoses when searching historical records', () => {
+    expect(findDiagnosisMatches(diagnoses, '1A02', { includeInactive: true })).toContain(diagnoses[3]);
+  });
+
   test('returns every diagnosis matching a broad query', () => {
     const manyDiagnoses = Array.from({ length: 30 }, (_, index) => ({
       id: `diagnosis-${index}`,

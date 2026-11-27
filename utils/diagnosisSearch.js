@@ -63,13 +63,13 @@ function diagnosisScore(diagnosis, queryTokens, normalizedQuery) {
   return allTermsMatch ? 5 : Number.POSITIVE_INFINITY;
 }
 
-export function findDiagnosisMatches(diagnoses, query) {
+export function findDiagnosisMatches(diagnoses, query, { includeInactive = false } = {}) {
   const normalizedQuery = normalize(query).trim();
   const queryTokens = tokens(normalizedQuery);
   if (!queryTokens.length) return [];
 
   return diagnoses
-    .filter((item) => item.active !== false)
+    .filter((item) => includeInactive || item.active !== false)
     .map((item) => ({ item, score: diagnosisScore(item, queryTokens, normalizedQuery) }))
     .filter((result) => Number.isFinite(result.score))
     .sort((left, right) => left.score - right.score || left.item.name.localeCompare(right.item.name))

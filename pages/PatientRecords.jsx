@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { StatusBadge } from '../components/common/ReportTables';
+import DiagnosisAutocomplete from '../components/common/DiagnosisAutocomplete';
 import { ADULT_AGE_GROUPS, OPD_CATEGORY, SEX } from '../constants';
 import { useAdultOpd } from '../context/AdultOpdContext';
 import {
   daysInEthiopianMonth,
   currentEthiopianPeriod,
+  currentEthiopianReportingPeriod,
   ETHIOPIAN_MONTH_NAMES,
+  ETHIOPIAN_REPORTING_MONTH_NAMES,
   ethiopianMonthName,
   formatEthiopianDate,
   getEthiopianEncounterDateBounds,
@@ -14,8 +17,39 @@ import {
 } from '../utils/ethiopianCalendar';
 import { searchFacilityEncounters } from '../services/supabaseData';
 import { MONTHLY_DIAGNOSIS_AGE_GROUPS } from '../services/monthlyDiagnosisCounts.mjs';
+import { buildDailyDiagnosisReport } from '../services/dailyDiagnosisReport.mjs';
+import { createDailyDiagnosisReportPdf } from '../services/dailyDiagnosisReportPdf.mjs';
 import PatientEntry from './PatientEntry';
 import './PatientRecords.css';
+
+function SearchableDiagnosisSelect({ diagnoses, value, onChange, label }) {
+  const [query, setQuery] = useState(value);
+
+  useEffect(() => {
+    setQuery(value);
+  }, [value]);
+
+  function clearSelection() {
+    setQuery('');
+    onChange('');
+  }
+
+  return (
+    <div className="aopd-records-diagnosis-select">
+      <DiagnosisAutocomplete
+        diagnoses={diagnoses}
+        value={query}
+        onChange={setQuery}
+        onSelect={(item) => onChange(item.name)}
+        includeInactive
+        placeholder="Search diagnosis name or official code"
+      />
+      <button type="button" className="aopd-records-diagnosis-all" onClick={clearSelection}>
+        {label || 'All Diagnoses'}
+      </button>
+    </div>
+  );
+}
 
 function emptyRecordFilters() {
   return {
@@ -86,6 +120,7 @@ export default function PatientRecords() {
   const {
     records,
     diagnoses,
+    syncStatus,
     monthlyDiagnosisCounts,
     monthlyDiagnosisCountsStatus,
     monthlyDiagnosisCountsError,
@@ -100,6 +135,7 @@ export default function PatientRecords() {
     deleteRecords,
   } = useAdultOpd();
   const initialPeriod = currentEthiopianPeriod();
+  const initialReportingPeriod = currentEthiopianReportingPeriod();
   const [activeRecordsTab, setActiveRecordsTab] = useState('encounters');
   const [aggregateMonth, setAggregateMonth] = useState(initialPeriod.month);
   const [aggregateYear, setAggregateYear] = useState(initialPeriod.year);
@@ -117,6 +153,11 @@ export default function PatientRecords() {
   const [actionMessageIsError, setActionMessageIsError] = useState(false);
   const [selectedRecordIds, setSelectedRecordIds] = useState([]);
   const [deletingSelected, setDeletingSelected] = useState(false);
+  const [reportYear, setReportYear] = useState(initialReportingPeriod.year || '');
+  const [reportMonth, setReportMonth] = useState(initialReportingPeriod.month || 1);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportMessage, setReportMessage] = useState('');
+  const [reportMessageIsError, setReportMessageIsError] = useState(false);
 
   useEffect(() => {
     setSelectedRecordIds([]);
@@ -215,6 +256,34 @@ export default function PatientRecords() {
 
   function clearFilters() {
     setFilters(emptyRecordFilters());
+  }
+
+  async function handleGenerateDiagnosisReport() {
+    if (!isCloud || syncStatus !== 'ready') {
+      setReportMessage('Connect to an authorized facility and wait for its records to finish loading before generating an official report.');
+      setReportMessageIsError(true);
+      return;
+    }
+
+    setReportLoading(true);
+    setReportMessage('');
+    try {
+      const report = buildDailyDiagnosisReport(
+        records,
+        diagnoses,
+        reportYear,
+        reportMonth
+      );
+      const pdf = await createDailyDiagnosisReportPdf(report);
+      pdf.save(`Monthly-Diagnosis-${report.monthName}-${report.year}.pdf`);
+      setReportMessage(`Monthly diagnosis report for ${report.monthName} ${report.year} E.C. downloaded.`);
+      setReportMessageIsError(false);
+    } catch (error) {
+      setReportMessage(error.message || 'Could not generate the monthly diagnosis PDF report.');
+      setReportMessageIsError(true);
+    } finally {
+      setReportLoading(false);
+    }
   }
 
   async function handleDelete(id) {
@@ -349,6 +418,55 @@ export default function PatientRecords() {
         aria-labelledby="aopd-records-encounters-tab"
         hidden={activeRecordsTab !== 'encounters'}
       >
+      <section className="aopd-records-report" aria-labelledby="aopd-records-report-heading">
+        <div>
+          <h3 id="aopd-records-report-heading">Monthly diagnosis report</h3>
+          <p>
+            One row per diagnosed patient, from the 21st of the previous Ethiopian month through the 20th.
+            Demo records are excluded.
+          </p>
+        </div>
+        <div className="aopd-records-report-controls">
+          <label>
+            Ethiopian year
+            <input
+              type="number"
+              min="2"
+              max="9999"
+              step="1"
+              value={reportYear}
+              onChange={(event) => setReportYear(event.target.value)}
+            />
+          </label>
+          <label>
+            Ethiopian reporting month
+            <select value={reportMonth} onChange={(event) => setReportMonth(Number(event.target.value))}>
+              {ETHIOPIAN_REPORTING_MONTH_NAMES.map((name, index) => (
+                <option key={name} value={index + 1}>{name}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="aopd-records-report-button"
+            onClick={handleGenerateDiagnosisReport}
+            disabled={reportLoading || !isCloud || syncStatus !== 'ready'}
+          >
+            {reportLoading ? 'Generating PDF…' : 'Monthly Diagnosis PDF Report'}
+          </button>
+        </div>
+        {reportLoading && <p role="status">Preparing the monthly diagnosis PDF…</p>}
+        {reportMessage && (
+          <p className={reportMessageIsError ? 'aopd-error' : 'aopd-success'} role={reportMessageIsError ? 'alert' : 'status'}>
+            {reportMessage}
+          </p>
+        )}
+        {!isCloud && (
+          <p className="aopd-records-report-note" role="note">
+            An authorized cloud facility is required for official patient-record reports.
+          </p>
+        )}
+      </section>
       <div className="aopd-records-filter-toolbar">
         <button
           type="button"
@@ -394,14 +512,11 @@ export default function PatientRecords() {
             </option>
           ))}
         </select>
-        <select className="aopd-records-diagnosis-filter" value={filters.diagnosis} onChange={(e) => updateFilter('diagnosis', e.target.value)}>
-          <option value="">All diagnoses</option>
-          {diagnoses.map((item) => (
-            <option key={item.id} value={item.name}>
-              {item.name}
-            </option>
-          ))}
-        </select>
+        <SearchableDiagnosisSelect
+          diagnoses={diagnoses}
+          value={filters.diagnosis}
+          onChange={(value) => updateFilter('diagnosis', value)}
+        />
         <EthiopianDateFilter
           label="Encounter date"
           value={filters.date}

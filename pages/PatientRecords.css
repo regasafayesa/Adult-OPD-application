@@ -910,6 +910,128 @@
   }
 }
 
+.aopd-records-page .aopd-records-report {
+  display: grid;
+  gap: 0.75rem;
+  border: 1px solid #dce5eb;
+  border-radius: 11px;
+  padding: 1rem;
+  background: linear-gradient(135deg, #fff 0%, #f5faf6 100%);
+}
+
+.aopd-records-page .aopd-records-report h3 {
+  margin: 0 0 0.2rem;
+  color: #1f3b52;
+  font-size: 1rem;
+}
+
+.aopd-records-page .aopd-records-report p {
+  margin: 0;
+  color: #687b89;
+  font-size: 0.82rem;
+}
+
+.aopd-records-page .aopd-records-report-controls {
+  display: grid;
+  grid-template-columns: minmax(6rem, 0.65fr) minmax(9rem, 0.9fr) auto;
+  align-items: end;
+  gap: 0.65rem;
+}
+
+.aopd-records-page .aopd-records-report-controls > label {
+  display: grid;
+  min-width: 0;
+  gap: 0.3rem;
+  color: #40596c;
+  font-size: 0.75rem;
+  font-weight: 720;
+}
+
+.aopd-records-page .aopd-records-report-controls input,
+.aopd-records-page .aopd-records-report-controls select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  border: 1px solid #d3dee5;
+  border-radius: 8px;
+  padding: 0.55rem 0.7rem;
+  background: #fff;
+  color: #263d50;
+  font: inherit;
+}
+
+.aopd-records-page .aopd-records-report-controls input:focus-visible,
+.aopd-records-page .aopd-records-report-controls select:focus-visible {
+  border-color: #378368;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(22, 116, 90, 0.12);
+}
+
+.aopd-records-page .aopd-records-report-button,
+.aopd-records-page .aopd-records-diagnosis-all {
+  min-height: 42px;
+  border: 1px solid #cbdcd1;
+  border-radius: 8px;
+  padding: 0.55rem 0.75rem;
+  background: #fff;
+  color: #17684f;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 720;
+  cursor: pointer;
+}
+
+.aopd-records-page .aopd-records-report-button {
+  border-color: #17684f;
+  background: #17684f;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.aopd-records-page .aopd-records-report-button:hover:not(:disabled) {
+  background: #10563f;
+}
+
+.aopd-records-page .aopd-records-report-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.aopd-records-page .aopd-records-diagnosis-all {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.aopd-records-page .aopd-records-diagnosis-select .aopd-autocomplete input {
+  width: 100%;
+}
+
+.aopd-records-page .aopd-records-report-note {
+  color: #7a5a17 !important;
+}
+
+.aopd-records-page :is(.aopd-records-report-button, .aopd-records-diagnosis-all):focus-visible {
+  outline: 3px solid rgba(22, 116, 90, 0.2);
+  outline-offset: 2px;
+}
+
+@media (max-width: 980px) {
+  .aopd-records-page .aopd-records-report-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .aopd-records-page .aopd-records-report-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aopd-records-page .aopd-records-report-button {
+    width: 100%;
+    white-space: normal;
+  }
+}
+
 .aopd-records-filter-toolbar {
   display: flex;
   align-items: center;
