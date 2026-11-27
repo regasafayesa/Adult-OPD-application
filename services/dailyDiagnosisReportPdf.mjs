@@ -56,7 +56,7 @@ export async function createDailyDiagnosisReportPdf(report) {
     columnStyles: {
       0: { cellWidth: 38, halign: 'center' },
       1: { cellWidth: 82, halign: 'center' },
-      2: { cellWidth: 320 },
+      2: { cellWidth: 412 },
       3: { cellWidth: 55, halign: 'center' },
       4: { cellWidth: 75, halign: 'center' },
       5: { cellWidth: 120, halign: 'center' },
