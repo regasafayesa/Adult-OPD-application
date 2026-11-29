@@ -126,7 +126,10 @@ test('generates a paginated A4 PDF with patient columns, repeated headings, and 
   assert.ok(output.includes('Page 1 of'));
   assert.ok(output.includes('Page 2 of'));
   assert.ok(pdf.internal.getNumberOfPages() > 1);
-  const amoebiasisColors = createDiagnosisColorMap(['Amoebiasis']).get('amoebiasis');
+  const amoebiasisColors = createDiagnosisColorMap([
+    'code:1A07|name:amoebiasis',
+  ]).get('code:1a07|name:amoebiasis');
+  assert.ok(output.includes('40 cases'));
   for (let page = 1; page <= pdf.internal.getNumberOfPages(); page += 1) {
     const pageContent = pdf.internal.pages[page].join('');
     assert.ok(pageContent.includes(pdfRgbOperator(amoebiasisColors.text)));
@@ -154,11 +157,44 @@ test('separates diagnosis groups with a subtle top border', async () => {
     year: 2019,
   });
   const pageContent = pdf.internal.pages[1].join('');
-  const colors = createDiagnosisColorMap(records.map(({ diagnosisName }) => diagnosisName));
+  const colors = createDiagnosisColorMap(
+    records.map(({ diagnosisName }) => `code:|name:${diagnosisName}`)
+  );
+  const output = Buffer.from(pdf.output('arraybuffer')).toString('latin1');
 
   assert.ok(pageContent.includes('1. w'));
+  assert.ok(output.includes('1 case'));
   for (const { text, background } of colors.values()) {
     assert.ok(pageContent.includes(pdfRgbOperator(text)));
+    assert.ok(pageContent.includes(pdfRgbOperator(background, 2)));
+  }
+});
+
+test('diagnosis group colors and case counts use both code and name', async () => {
+  const records = [
+    { number: 1, diagnosisCode: 'A01', diagnosisName: 'Fever', age: 30, sex: 'Female', date: 'Tikimt 1, 2019' },
+    { number: 2, diagnosisCode: 'A01', diagnosisName: 'Fever', age: 31, sex: 'Male', date: 'Tikimt 2, 2019' },
+    { number: 3, diagnosisCode: 'A02', diagnosisName: 'Fever', age: 32, sex: 'Female', date: 'Tikimt 3, 2019' },
+  ];
+  const pdf = await createDailyDiagnosisReportPdf({
+    records,
+    monthName: 'Tikimt',
+    year: 2019,
+  });
+  const output = Buffer.from(pdf.output('arraybuffer')).toString('latin1');
+  const pageContent = pdf.internal.pages[1].join('');
+  const colors = createDiagnosisColorMap([
+    'code:a01|name:fever',
+    'code:a02|name:fever',
+  ]);
+  const groupColors = [...colors.values()].map(({ background }) =>
+    background.join(',')
+  );
+
+  assert.ok(output.includes('2 cases'));
+  assert.ok(output.includes('1 case'));
+  assert.equal(new Set(groupColors).size, 2);
+  for (const { background } of colors.values()) {
     assert.ok(pageContent.includes(pdfRgbOperator(background, 2)));
   }
 });

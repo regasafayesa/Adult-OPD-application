@@ -26,20 +26,28 @@ export async function createDailyDiagnosisReportPdf(report) {
     });
   };
 
-  const diagnosisColors = createDiagnosisColorMap(
-    report.records.map((record) => record.diagnosisName)
+  const diagnosisGroupKey = (record) => normalizeDiagnosisName(
+    `code:${String(record.diagnosisCode || '').trim()}|name:${record.diagnosisName}`
   );
-  let previousDiagnosisName = null;
+  const diagnosisGroupCounts = new Map();
+  report.records.forEach((record) => {
+    const key = diagnosisGroupKey(record);
+    diagnosisGroupCounts.set(key, (diagnosisGroupCounts.get(key) || 0) + 1);
+  });
+  const diagnosisColors = createDiagnosisColorMap(
+    report.records.map(diagnosisGroupKey)
+  );
+  let previousDiagnosisGroup = null;
 
   autoTable(doc, {
     startY: 72,
     head: [['No.', 'Diagnosis Code', 'Diagnosis Name', 'Age', 'Sex', 'Ethiopian Date']],
     body: report.records.map((record) => {
-      const diagnosisName = normalizeDiagnosisName(record.diagnosisName);
-      const colors = diagnosisColors.get(diagnosisName);
-      const startsDiagnosisGroup = previousDiagnosisName !== null
-        && diagnosisName !== previousDiagnosisName;
-      previousDiagnosisName = diagnosisName;
+      const groupKey = diagnosisGroupKey(record);
+      const colors = diagnosisColors.get(groupKey);
+      const groupCount = diagnosisGroupCounts.get(groupKey);
+      const startsDiagnosisGroup = groupKey !== previousDiagnosisGroup;
+      previousDiagnosisGroup = groupKey;
       const rowStyles = {
         fillColor: colors?.background,
         lineColor: startsDiagnosisGroup ? [165, 180, 171] : undefined,
@@ -49,10 +57,19 @@ export async function createDailyDiagnosisReportPdf(report) {
       };
       return [
         { content: record.number, styles: rowStyles },
-        { content: record.diagnosisCode || '—', styles: rowStyles },
         {
-          content: record.diagnosisName,
-          styles: { ...rowStyles, textColor: colors?.text, fontStyle: 'bold' },
+          content: record.diagnosisCode || '—',
+          styles: { ...rowStyles, fontStyle: startsDiagnosisGroup ? 'bold' : 'normal' },
+        },
+        {
+          content: startsDiagnosisGroup
+            ? `${record.diagnosisName} (${groupCount} case${groupCount === 1 ? '' : 's'})`
+            : record.diagnosisName,
+          styles: {
+            ...rowStyles,
+            textColor: colors?.text,
+            fontStyle: startsDiagnosisGroup ? 'bold' : 'normal',
+          },
         },
         { content: record.age ?? '', styles: rowStyles },
         { content: record.sex ?? '', styles: rowStyles },
