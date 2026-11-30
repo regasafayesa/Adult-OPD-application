@@ -111,6 +111,8 @@ describe('generateMonthlyReport', () => {
     expect(pdfRows.every(
       ({ counts }) => counts.reduce((total, count) => total + count.male + count.female, 0) > 0
     )).toBe(true);
+    expect(pdfRows.find(({ code }) => code === 'N39.0').totalCount).toBe(3);
+    expect(pdfRows.find(({ name }) => name === 'Diabetes Mellitus').totalCount).toBe(1);
   });
 
   test('yearly diagnoses and trends include only diagnoses recorded during that year', () => {

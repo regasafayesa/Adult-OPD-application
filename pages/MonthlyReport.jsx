@@ -9,8 +9,10 @@ import HelpHint from '../components/common/HelpHint';
 import {
   buildMonthlyIctTallyRows,
   exportMonthlyReportExcel,
+  exportMonthlyReportDocx,
   exportMonthlyReportPdf,
   ICT_TALLY_AGE_GROUPS,
+  MONTHLY_PDF_COLOR_OPTIONS,
   printMonthlyReport,
 } from '../services/export';
 import './Reporting.css';
@@ -29,8 +31,16 @@ export default function MonthlyReport() {
   const [year, setYear] = useState(initialPeriod.year);
   const [month, setMonth] = useState(initialPeriod.month);
   const [exportError, setExportError] = useState('');
+  const [showExportDialog, setShowExportDialog] = useState(false);
+  const [exportFormat, setExportFormat] = useState('pdf');
+  const [pdfColorOption, setPdfColorOption] = useState('black');
+  const [customPdfColor, setCustomPdfColor] = useState('#2563EB');
+  const [exportLoading, setExportLoading] = useState(false);
   const report = useMemo(() => generateMonthlyReport(year, month), [generateMonthlyReport, year, month]);
   const tallyRows = useMemo(() => buildMonthlyIctTallyRows(report), [report]);
+  const pdfColor = pdfColorOption === 'custom'
+    ? customPdfColor
+    : MONTHLY_PDF_COLOR_OPTIONS.find(({ value }) => value === pdfColorOption)?.color || '#000000';
 
   async function handleExcel() {
     try {
@@ -41,12 +51,27 @@ export default function MonthlyReport() {
     }
   }
 
-  async function handlePdf() {
+  function openExportDialog() {
+    setExportError('');
+    setExportFormat('pdf');
+    setPdfColorOption('black');
+    setShowExportDialog(true);
+  }
+
+  async function handleExport() {
     try {
       setExportError('');
-      await exportMonthlyReportPdf(report, settings);
+      setExportLoading(true);
+      if (exportFormat === 'pdf') {
+        await exportMonthlyReportPdf(report, settings, pdfColor);
+      } else {
+        await exportMonthlyReportDocx(report, settings);
+      }
+      setShowExportDialog(false);
     } catch (error) {
-      setExportError(error.message || 'PDF export is unavailable until the export library is installed.');
+      setExportError(error.message || 'The report could not be exported.');
+    } finally {
+      setExportLoading(false);
     }
   }
 
@@ -76,8 +101,8 @@ export default function MonthlyReport() {
           <button type="button" className="aopd-btn secondary" onClick={handleExcel}>
             Excel
           </button>
-          <button type="button" className="aopd-btn secondary" onClick={handlePdf}>
-            PDF
+          <button type="button" className="aopd-btn secondary" onClick={openExportDialog}>
+            Export report
           </button>
           <button type="button" className="aopd-btn" onClick={printMonthlyReport}>
             Print
@@ -101,6 +126,130 @@ export default function MonthlyReport() {
       {!report.validation.valid && (
         <div className="aopd-alert no-print">
           Calculation warning: {report.validation.warnings.join(' ')}
+        </div>
+      )}
+
+      {showExportDialog && (
+        <div className="aopd-modal" onClick={() => !exportLoading && setShowExportDialog(false)}>
+          <section
+            className="aopd-modal-card aopd-export-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="aopd-monthly-export-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="aopd-export-dialog-heading">
+              <h3 id="aopd-monthly-export-title">Export monthly report</h3>
+              <button
+                type="button"
+                className="aopd-btn secondary"
+                aria-label="Close export options"
+                onClick={() => setShowExportDialog(false)}
+                disabled={exportLoading}
+              >
+                Close
+              </button>
+            </div>
+            {exportError && <p className="aopd-error" role="alert">{exportError}</p>}
+
+            <fieldset className="aopd-export-fieldset">
+              <legend>Report format</legend>
+              <label className="aopd-export-format-option">
+                <input
+                  type="radio"
+                  name="monthly-export-format"
+                  value="pdf"
+                  checked={exportFormat === 'pdf'}
+                  onChange={() => setExportFormat('pdf')}
+                />
+                PDF (.pdf)
+              </label>
+              <label className="aopd-export-format-option">
+                <input
+                  type="radio"
+                  name="monthly-export-format"
+                  value="docx"
+                  checked={exportFormat === 'docx'}
+                  onChange={() => setExportFormat('docx')}
+                />
+                Word Document (.docx)
+              </label>
+            </fieldset>
+
+            {exportFormat === 'pdf' && (
+              <fieldset className="aopd-export-fieldset">
+                <legend>PDF color</legend>
+                <div className="aopd-export-color-options">
+                  {MONTHLY_PDF_COLOR_OPTIONS.filter(({ value }) => value !== 'custom').map((option) => (
+                    <label className="aopd-export-color-option" key={option.value}>
+                      <input
+                        type="radio"
+                        name="monthly-pdf-color"
+                        value={option.value}
+                        checked={pdfColorOption === option.value}
+                        onChange={() => setPdfColorOption(option.value)}
+                      />
+                      <span className="aopd-export-color-swatch" style={{ '--export-swatch': option.color }}>
+                        {option.label}{option.value === 'black' ? ' (default)' : ''}
+                      </span>
+                    </label>
+                  ))}
+                  <label className="aopd-export-color-option aopd-export-custom-option">
+                    <input
+                      type="radio"
+                      name="monthly-pdf-color"
+                      value="custom"
+                      checked={pdfColorOption === 'custom'}
+                      onChange={() => setPdfColorOption('custom')}
+                    />
+                    <span className="aopd-export-color-swatch" style={{ '--export-swatch': customPdfColor }}>
+                      Custom Color
+                    </span>
+                    <input
+                      type="color"
+                      aria-label="Choose custom PDF color"
+                      value={customPdfColor}
+                      onChange={(event) => {
+                        setCustomPdfColor(event.target.value);
+                        setPdfColorOption('custom');
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="aopd-export-preview" aria-live="polite">
+                  <span>Selected color preview</span>
+                  <div className="aopd-export-preview-sample" style={{ '--export-preview': pdfColor }}>
+                    <strong>OPD – ICT TALLY SHEET</strong>
+                    <span>MALE　 FEMALE　 TOTAL COUNT</span>
+                    <span>||||/　 12　 ─────────</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="aopd-btn secondary"
+                  onClick={() => setPdfColorOption('black')}
+                >
+                  Restore Original Black
+                </button>
+              </fieldset>
+            )}
+
+            <div className="aopd-export-dialog-actions">
+              <button
+                type="button"
+                className="aopd-btn secondary"
+                onClick={() => setShowExportDialog(false)}
+                disabled={exportLoading}
+              >
+                Cancel
+              </button>
+              <button type="button" className="aopd-btn" onClick={handleExport} disabled={exportLoading}>
+                {exportLoading
+                  ? 'Generating…'
+                  : `Generate / Download ${exportFormat === 'pdf' ? 'PDF' : 'Word Document'}`}
+              </button>
+            </div>
+          </section>
         </div>
       )}
 

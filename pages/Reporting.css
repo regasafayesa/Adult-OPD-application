@@ -260,6 +260,126 @@
 
 }
 
+.aopd-export-dialog {
+  width: min(100%, 760px);
+}
+
+.aopd-export-dialog-heading,
+.aopd-export-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.aopd-export-dialog-heading h3 {
+  margin: 0;
+}
+
+.aopd-export-fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin: 1.25rem 0;
+  padding: 0.9rem;
+  border: 1px solid var(--aopd-line);
+  border-radius: 12px;
+}
+
+.aopd-export-fieldset legend {
+  padding: 0 0.35rem;
+  color: var(--aopd-deep);
+  font-weight: 750;
+}
+
+.aopd-export-format-option,
+.aopd-export-color-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.aopd-export-format-option input,
+.aopd-export-color-option input[type="radio"] {
+  accent-color: var(--aopd-primary);
+}
+
+.aopd-export-color-options {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.65rem;
+}
+
+.aopd-export-color-option {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--aopd-line);
+  border-radius: 9px;
+}
+
+.aopd-export-color-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.aopd-export-color-swatch::before {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid #68756e;
+  border-radius: 50%;
+  background: var(--export-swatch);
+  content: "";
+}
+
+.aopd-export-custom-option input[type="color"] {
+  width: 2rem;
+  height: 1.8rem;
+  margin-left: auto;
+  padding: 0.1rem;
+  border: 1px solid var(--aopd-line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.aopd-export-preview {
+  display: grid;
+  width: 100%;
+  gap: 0.4rem;
+  color: var(--aopd-muted);
+  font-size: 0.82rem;
+}
+
+.aopd-export-preview-sample {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem;
+  border: 1px solid var(--export-preview);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--export-preview);
+}
+
+.aopd-export-preview-sample::after {
+  height: 2px;
+  background: var(--export-preview);
+  content: "";
+}
+
+.aopd-export-dialog-actions {
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+@media (max-width: 560px) {
+  .aopd-export-dialog-actions {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+}
+
 @media screen and (max-width: 560px) {
 
   .aopd-ict-period {

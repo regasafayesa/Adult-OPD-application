@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateDashboardStats, generateMonthlyReport, generateYearlyReport } from './reporting.js';
 import { emptyMonthlyDiagnosisCounts } from './monthlyDiagnosisCounts.mjs';
-import { buildMonthlyIctTallyRows, buildMonthlyIctPdfRows, tallyMarks } from './export.js';
+import {
+  buildMonthlyIctTallyRows,
+  buildMonthlyIctPdfRows,
+  buildMonthlyReportDocx,
+  getMonthlyPdfTheme,
+  MONTHLY_PDF_COLOR_OPTIONS,
+  tallyMarks,
+} from './export.js';
 import { ethiopianDateToGregorianISO } from '../utils/ethiopianCalendar.js';
 
 const REPORT_YEAR = 2026;
@@ -81,7 +88,93 @@ test('merges aggregate and encounter counts into one canonical diagnosis row acr
     { male: 12, female: 11 },
   ]);
   assert.equal(tallyMarks(rows[0].counts[5].male), tallyMarks(12));
-  assert.deepEqual(pdfRows, rows);
+  assert.equal(pdfRows[0].totalCount, 79);
+  assert.deepEqual(pdfRows[0], { ...rows[0], totalCount: 79 });
+});
+
+test('provides coordinated themes for every PDF color and preserves original black', () => {
+  const expectedColors = {
+    blue: [37, 99, 235],
+    green: [21, 128, 61],
+    purple: [126, 34, 206],
+    red: [185, 28, 28],
+    teal: [15, 118, 110],
+  };
+  const colorOptions = MONTHLY_PDF_COLOR_OPTIONS.filter(({ value }) => value !== 'custom');
+
+  assert.deepEqual(colorOptions.map(({ value }) => value), [
+    'black',
+    'blue',
+    'green',
+    'purple',
+    'red',
+    'teal',
+  ]);
+  assert.deepEqual(getMonthlyPdfTheme(), {
+    ink: [0, 0, 0],
+    grid: [45, 45, 45],
+    tally: [25, 25, 25],
+    headerFill: [255, 255, 255],
+  });
+  colorOptions.filter(({ value }) => value !== 'black').forEach(({ value, color }) => {
+    const theme = getMonthlyPdfTheme(color);
+    assert.deepEqual(theme.ink, expectedColors[value]);
+    assert.deepEqual(theme.grid, theme.ink);
+    assert.deepEqual(theme.tally, theme.ink);
+    assert.notDeepEqual(theme.headerFill, [255, 255, 255]);
+  });
+  assert.deepEqual(getMonthlyPdfTheme('#123456').ink, [18, 52, 86]);
+  assert.throws(() => getMonthlyPdfTheme('#12345'), TypeError);
+});
+
+test('builds a DOCX with the same grouped table, counts, totals, and signoff', async () => {
+  const report = generateMonthlyReport([
+    {
+      date: REPORT_DATE,
+      reportingYear: REPORT_YEAR,
+      reportingMonth: REPORT_MONTH,
+      age: 30,
+      sex: 'Male',
+      diagnosis: 'Typhoid encounter label',
+      diagnosisId: 'facility-typhoid',
+      diagnosisCode: '1A07',
+    },
+  ], REPORT_YEAR, REPORT_MONTH, [
+    aggregate({
+      below1Female: '1',
+      months12To59Male: '2',
+      years5To14Female: '3',
+      years15To29Male: '4',
+      years30To64Female: '5',
+      years65PlusMale: '6',
+    }),
+  ], [{ id: 'facility-typhoid', name: 'Typhoid encounter label', code: '1A07' }]);
+  const bytes = await buildMonthlyReportDocx(report, {
+    healthCenterName: 'Test Health Center',
+    responsiblePersonName: 'Test User',
+    position: 'OPD Lead',
+  });
+  const { strFromU8, unzipSync } = await import('fflate');
+  const archive = unzipSync(bytes);
+  const document = strFromU8(archive['word/document.xml']);
+  const pageHeader = strFromU8(archive['word/header1.xml']);
+
+  assert.ok(archive['[Content_Types].xml']);
+  assert.ok(archive['word/header1.xml']);
+  assert.ok(pageHeader.includes('OPD – ICT TALLY SHEET'));
+  assert.ok(document.includes('DIAGNOSIS'));
+  assert.ok(document.includes('MALE'));
+  assert.ok(document.includes('FEMALE'));
+  assert.ok(document.includes('TOTAL'));
+  assert.ok(document.includes('COUNT'));
+  assert.ok(document.includes('1A07'));
+  assert.ok(document.includes(tallyMarks(6)));
+  assert.ok(document.includes('>22<'));
+  assert.ok(document.includes('Test Health Center'));
+  assert.ok(document.includes('Prepared by: Test User'));
+  assert.ok(document.includes('Position: OPD Lead'));
+  assert.equal((document.match(/<w:gridCol /g) || []).length, 26);
+  assert.equal((document.match(/<w:tc>/g) || []).length, 70);
 });
 
 test('includes aggregate-only diagnoses and counts duplicate summaries once', () => {

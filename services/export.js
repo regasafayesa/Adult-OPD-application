@@ -13,6 +13,39 @@ export const ICT_TALLY_AGE_GROUPS = [
   { label: '65+ years', reportKey: '≥65' },
 ];
 
+export const MONTHLY_PDF_COLOR_OPTIONS = [
+  { value: 'black', label: 'Original Black', color: '#000000' },
+  { value: 'blue', label: 'Blue', color: '#2563EB' },
+  { value: 'green', label: 'Green', color: '#15803D' },
+  { value: 'purple', label: 'Purple', color: '#7E22CE' },
+  { value: 'red', label: 'Red', color: '#B91C1C' },
+  { value: 'teal', label: 'Teal', color: '#0F766E' },
+  { value: 'custom', label: 'Custom Color', color: null },
+];
+
+export function getMonthlyPdfTheme(hexColor = '#000000') {
+  if (!/^#[0-9a-f]{6}$/i.test(hexColor)) {
+    throw new TypeError('Choose a valid six-digit PDF color.');
+  }
+
+  if (hexColor.toUpperCase() === '#000000') {
+    return {
+      ink: [0, 0, 0],
+      grid: [45, 45, 45],
+      tally: [25, 25, 25],
+      headerFill: [255, 255, 255],
+    };
+  }
+
+  const ink = hexColor.slice(1).match(/.{2}/g).map((part) => parseInt(part, 16));
+  return {
+    ink,
+    grid: ink,
+    tally: ink,
+    headerFill: ink.map((channel) => Math.round(channel * 0.08 + 255 * 0.92)),
+  };
+}
+
 const ICT_TALLY_DIAGNOSES = [
   { code: '1A07', name: 'Typhoid fever', aliases: ['typhoid fever'] },
   { code: '1F9Z', name: 'Helminthiasis', aliases: ['helminthiasis'] },
@@ -156,7 +189,10 @@ export function buildMonthlyIctTallyRows(report) {
 }
 
 export function buildMonthlyIctPdfRows(report) {
-  return buildMonthlyIctTallyRows(report);
+  return buildMonthlyIctTallyRows(report).map((row) => ({
+    ...row,
+    totalCount: diagnosisRowTotal(row),
+  }));
 }
 
 function facilityLines(settings) {
@@ -184,7 +220,7 @@ function downloadBlob(filename, mime, content) {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function cell(value) {
@@ -243,6 +279,172 @@ function monthlyHtml(report, settings) {
   `;
 }
 
+function escapeXmlText(value) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&apos;',
+    })[character]);
+}
+
+function docxParagraph(value, { alignment = 'left', fontSize = 16, bold = false, after = 80 } = {}) {
+  const runs = String(value ?? '').split('\n').map((line, index) => (
+    `${index ? '<w:r><w:br/></w:r>' : ''}<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${bold ? '<w:b/>' : ''}<w:sz w:val="${fontSize}"/><w:color w:val="000000"/></w:rPr><w:t xml:space="preserve">${escapeXmlText(line)}</w:t></w:r>`
+  )).join('');
+  return `<w:p><w:pPr><w:jc w:val="${alignment}"/><w:spacing w:after="${after}"/></w:pPr>${runs}</w:p>`;
+}
+
+function docxTableCell(
+  value,
+  { width, columnSpan = 1, verticalMerge = null, alignment = 'center', fontSize = 10, bold = false, header = false } = {}
+) {
+  const span = columnSpan > 1 ? `<w:gridSpan w:val="${columnSpan}"/>` : '';
+  const merge = verticalMerge === 'restart'
+    ? '<w:vMerge w:val="restart"/>'
+    : verticalMerge === 'continue' ? '<w:vMerge/>' : '';
+  const shading = header ? '<w:shd w:val="clear" w:color="auto" w:fill="FFFFFF"/>' : '';
+  return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${span}${merge}${shading}<w:vAlign w:val="center"/></w:tcPr>${docxParagraph(value, { alignment, fontSize, bold, after: 0 })}</w:tc>`;
+}
+
+function docxTableRow(cells, header = false) {
+  return `<w:tr><w:trPr><w:cantSplit/>${header ? '<w:tblHeader/>' : ''}</w:trPr>${cells.join('')}</w:tr>`;
+}
+
+export async function buildMonthlyReportDocx(report, settings) {
+  const { strToU8, zipSync } = await import('fflate');
+  const rows = buildMonthlyIctPdfRows(report);
+  const columnWidths = [
+    2340,
+    ...Array.from({ length: ICT_TALLY_AGE_GROUPS.length * 2 }, () => [720, 400]).flat(),
+    560,
+  ];
+  const widthFor = (start, span = 1) => columnWidths.slice(start, start + span).reduce((sum, width) => sum + width, 0);
+  const border = '<w:top w:val="single" w:sz="4" w:space="0" w:color="2D2D2D"/><w:left w:val="single" w:sz="4" w:space="0" w:color="2D2D2D"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="2D2D2D"/><w:right w:val="single" w:sz="4" w:space="0" w:color="2D2D2D"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="2D2D2D"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="2D2D2D"/>';
+  const mergeStartCells = [
+    docxTableCell('DIAGNOSIS\nCode / Name', {
+      width: columnWidths[0], verticalMerge: 'restart', alignment: 'left', fontSize: 10, bold: true, header: true,
+    }),
+    docxTableCell('MALE', {
+      width: widthFor(1, ICT_TALLY_AGE_GROUPS.length * 2), columnSpan: ICT_TALLY_AGE_GROUPS.length * 2,
+      fontSize: 10, bold: true, header: true,
+    }),
+    docxTableCell('FEMALE', {
+      width: widthFor(1 + ICT_TALLY_AGE_GROUPS.length * 2, ICT_TALLY_AGE_GROUPS.length * 2),
+      columnSpan: ICT_TALLY_AGE_GROUPS.length * 2, fontSize: 10, bold: true, header: true,
+    }),
+    docxTableCell('TOTAL\nCOUNT', {
+      width: columnWidths[columnWidths.length - 1], verticalMerge: 'restart', fontSize: 10, bold: true, header: true,
+    }),
+  ];
+  const mergeContinuationCells = [
+    docxTableCell('', { width: columnWidths[0], verticalMerge: 'continue', header: true }),
+    docxTableCell('', { width: columnWidths[columnWidths.length - 1], verticalMerge: 'continue', header: true }),
+  ];
+  const ageHeaderCells = [...ICT_TALLY_AGE_GROUPS, ...ICT_TALLY_AGE_GROUPS].map(({ label }, index) => (
+    docxTableCell(label, {
+      width: widthFor(1 + index * 2, 2),
+      columnSpan: 2,
+      fontSize: 9,
+      bold: true,
+      header: true,
+    })
+  ));
+  const subcolumnHeaders = Array.from({ length: ICT_TALLY_AGE_GROUPS.length * 4 }, (_, index) => (
+    docxTableCell(index % 2 === 0 ? 'Tally' : 'Count', {
+      width: columnWidths[index + 1],
+      fontSize: 9,
+      bold: true,
+      header: true,
+    })
+  ));
+  const tableRows = [
+    docxTableRow(mergeStartCells, true),
+    docxTableRow([mergeContinuationCells[0], ...ageHeaderCells, mergeContinuationCells[1]], true),
+    docxTableRow([mergeContinuationCells[0], ...subcolumnHeaders, mergeContinuationCells[1]], true),
+    ...rows.map(({ code, name, counts, totalCount }) => {
+      const cells = [
+        docxTableCell(code ? `${code}\n${name}` : name, {
+          width: columnWidths[0], alignment: 'left', fontSize: 14,
+        }),
+        ...counts.flatMap(({ male }) => [
+          docxTableCell(tallyMarks(male), { width: columnWidths[1], fontSize: 8 }),
+          docxTableCell(male || '', { width: columnWidths[2], fontSize: 12 }),
+        ]),
+        ...counts.flatMap(({ female }, index) => [
+          docxTableCell(tallyMarks(female), {
+            width: columnWidths[1 + (ICT_TALLY_AGE_GROUPS.length + index) * 2], fontSize: 8,
+          }),
+          docxTableCell(female || '', {
+            width: columnWidths[2 + (ICT_TALLY_AGE_GROUPS.length + index) * 2], fontSize: 12,
+          }),
+        ]),
+      ];
+      cells.push(docxTableCell(totalCount, {
+        width: columnWidths[columnWidths.length - 1], fontSize: 12, bold: true,
+      }));
+      return docxTableRow(cells);
+    }),
+  ];
+
+  const header = [
+    docxParagraph(`Health Center: ${settings.healthCenterName || ''}`, { fontSize: 16 }),
+    docxParagraph(`Year: ${report.year}     Month: ${String(report.month).toUpperCase()}`, { fontSize: 16 }),
+    docxParagraph(`Month: ${String(report.month).toUpperCase()} ${report.year}`, { fontSize: 16 }),
+    docxParagraph(`Reporting dates: ${report.periodRange?.label || '—'}`, { fontSize: 16, after: 160 }),
+  ].join('');
+  const signoff = preparedBy(settings).map((line) => docxParagraph(line, { fontSize: 14 })).join('');
+  const pageHeader = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      ${docxParagraph('OPD – ICT TALLY SHEET', { alignment: 'center', fontSize: 24, bold: true, after: 120 })}
+    </w:hdr>`;
+  const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+      <w:body>
+        ${header}
+        <w:tbl>
+          <w:tblPr>
+            <w:tblW w:w="${columnWidths.reduce((sum, width) => sum + width, 0)}" w:type="dxa"/>
+            <w:tblLayout w:type="fixed"/>
+            <w:tblCellMar><w:top w:w="20" w:type="dxa"/><w:left w:w="10" w:type="dxa"/><w:bottom w:w="20" w:type="dxa"/><w:right w:w="10" w:type="dxa"/></w:tblCellMar>
+            <w:tblBorders>${border}</w:tblBorders>
+          </w:tblPr>
+          <w:tblGrid>${columnWidths.map((width) => `<w:gridCol w:w="${width}"/>`).join('')}</w:tblGrid>
+          ${tableRows.join('')}
+        </w:tbl>
+        ${signoff}
+        <w:sectPr><w:headerReference w:type="default" r:id="rIdHeader"/><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="400" w:right="240" w:bottom="400" w:left="240" w:header="200" w:footer="200" w:gutter="0"/></w:sectPr>
+      </w:body>
+    </w:document>`;
+  const contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
+  const relationships = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
+  const documentRelationships = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>';
+  const contentTypesWithHeader = contentTypes.replace(
+    '</Types>',
+    '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>'
+  );
+
+  return zipSync({
+    '[Content_Types].xml': strToU8(contentTypesWithHeader),
+    '_rels/.rels': strToU8(relationships),
+    'word/_rels/document.xml.rels': strToU8(documentRelationships),
+    'word/document.xml': strToU8(docXml),
+    'word/header1.xml': strToU8(pageHeader),
+  });
+}
+
+export async function exportMonthlyReportDocx(report, settings) {
+  const content = await buildMonthlyReportDocx(report, settings);
+  downloadBlob(
+    `OPD-Monthly-${report.month}-${report.year}.docx`,
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    content
+  );
+}
+
 export function printMonthlyReport() {
   window.print();
 }
@@ -291,10 +493,11 @@ export async function exportMonthlyReportExcel(report, settings) {
   }
 }
 
-export async function exportMonthlyReportPdf(report, settings) {
+export async function exportMonthlyReportPdf(report, settings, hexColor = '#000000') {
   const { jsPDF } = await import('jspdf');
   const autoTable = (await import('jspdf-autotable')).default;
   const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' });
+  const theme = getMonthlyPdfTheme(hexColor);
   const margin = 20;
   const pageWidth = doc.internal.pageSize.getWidth();
   const rows = buildMonthlyIctPdfRows(report);
@@ -303,11 +506,13 @@ export async function exportMonthlyReportPdf(report, settings) {
   let y = 28;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
+  doc.setTextColor(...theme.ink);
   doc.text('OPD – ICT TALLY SHEET', pageWidth / 2, y, { align: 'center' });
   y += 24;
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
+  doc.setTextColor(...theme.ink);
   doc.text(`Health Center: ${settings.healthCenterName || ''}`, margin, y);
   doc.text(
     `Year: ${report.year}     Month: ${String(report.month).toUpperCase()}`,
@@ -324,6 +529,7 @@ export async function exportMonthlyReportPdf(report, settings) {
       { content: 'DIAGNOSIS\nCode / Name', rowSpan: 3, styles: { valign: 'middle' } },
       { content: 'MALE', colSpan: ICT_TALLY_AGE_GROUPS.length * 2, styles: { halign: 'center' } },
       { content: 'FEMALE', colSpan: ICT_TALLY_AGE_GROUPS.length * 2, styles: { halign: 'center' } },
+      { content: 'TOTAL\nCOUNT', rowSpan: 3, styles: { valign: 'middle', halign: 'center' } },
     ],
     [
       ...ICT_TALLY_AGE_GROUPS.map(({ label }) => ({ content: label, colSpan: 2, styles: { halign: 'center' } })),
@@ -335,13 +541,17 @@ export async function exportMonthlyReportPdf(report, settings) {
     ]).flat(),
   ];
 
-  const bodyRows = rows.map(({ code, name, counts }) => [
+  const bodyRows = rows.map(({ code, name, counts, totalCount }) => [
     code ? `${code}\n${name}` : name,
     ...counts.flatMap(({ male }) => ['', male || '']),
     ...counts.flatMap(({ female }) => ['', female || '']),
+    totalCount,
   ]);
   const subcolumnCount = ICT_TALLY_AGE_GROUPS.length * 4;
-  const columnStyles = { 0: { cellWidth: 128, halign: 'left', fontSize: 7 } };
+  const columnStyles = {
+    0: { cellWidth: 117, halign: 'left', fontSize: 7 },
+    [subcolumnCount + 1]: { cellWidth: 28, halign: 'center', fontSize: 6 },
+  };
   for (let index = 1; index <= subcolumnCount; index += 1) {
     columnStyles[index] = {
       cellWidth: index % 2 === 1 ? 36 : 20,
@@ -362,12 +572,17 @@ export async function exportMonthlyReportPdf(report, settings) {
       minCellHeight: 20,
       overflow: 'linebreak',
       valign: 'middle',
-      lineColor: [45, 45, 45],
+      lineColor: theme.grid,
       lineWidth: 0.5,
-      textColor: [0, 0, 0],
+      textColor: theme.ink,
     },
     didParseCell: (data) => {
-      if (data.section !== 'body' || data.column.index < 1 || data.column.index % 2 !== 1) return;
+      if (
+        data.section !== 'body'
+        || data.column.index < 1
+        || data.column.index > subcolumnCount
+        || data.column.index % 2 !== 1
+      ) return;
 
       const rowCounts = rows[data.row.index].counts;
       const countIndex = Math.floor((data.column.index - 1) / 2);
@@ -386,7 +601,12 @@ export async function exportMonthlyReportPdf(report, settings) {
       );
     },
     didDrawCell: (data) => {
-      if (data.section !== 'body' || data.column.index < 1 || data.column.index % 2 !== 1) return;
+      if (
+        data.section !== 'body'
+        || data.column.index < 1
+        || data.column.index > subcolumnCount
+        || data.column.index % 2 !== 1
+      ) return;
 
       const rowCounts = rows[data.row.index].counts;
       const countIndex = Math.floor((data.column.index - 1) / 2);
@@ -406,7 +626,7 @@ export async function exportMonthlyReportPdf(report, settings) {
       const startX = data.cell.x + (data.cell.width - totalWidth) / 2;
       const startY = data.cell.y + (data.cell.height - totalHeight) / 2;
 
-      doc.setDrawColor(25, 25, 25);
+      doc.setDrawColor(...theme.tally);
       doc.setLineWidth(0.55);
       groups.forEach((size, index) => {
         const row = Math.floor(index / columns);
@@ -424,20 +644,21 @@ export async function exportMonthlyReportPdf(report, settings) {
       });
     },
     headStyles: {
-      fillColor: [255, 255, 255],
-      textColor: [0, 0, 0],
+      fillColor: theme.headerFill,
+      textColor: theme.ink,
       fontStyle: 'bold',
       fontSize: 5,
       halign: 'center',
       minCellHeight: 14,
     },
     columnStyles,
-    margin: { left: margin, right: margin, bottom: 28 },
+    margin: { left: 12, right: 12, bottom: 28 },
     rowPageBreak: 'avoid',
     didDrawPage: ({ pageNumber }) => {
       if (pageNumber > 1) {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(9);
+        doc.setTextColor(...theme.ink);
         doc.text('OPD – ICT TALLY SHEET', pageWidth / 2, 20, { align: 'center' });
       }
     },
@@ -450,6 +671,7 @@ export async function exportMonthlyReportPdf(report, settings) {
     const maxTextWidth = pageWidth - margin * 2;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7);
+    doc.setTextColor(...theme.ink);
     const textWidth = doc.getTextWidth(signoffText);
     if (textWidth > maxTextWidth) {
       doc.setFontSize(7 * maxTextWidth / textWidth);
