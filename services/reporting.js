@@ -6,14 +6,17 @@ import {
   formatEthiopianDate,
   getEthiopianReportingPeriodBounds,
   getEthiopianReportingYearBounds,
+  getEthiopianDateParts,
   matchesEthiopianReportingPeriod,
   matchesEthiopianReportingYear,
+  todayGregorianISO,
 } from '../utils/ethiopianCalendar.js';
 import {
   calculateMonthlyDiagnosisTotals,
   isGregorianAggregate,
   MONTHLY_DIAGNOSIS_AGE_GROUPS,
 } from './monthlyDiagnosisCounts.mjs';
+import { isDepartmentSelection, matchesDepartmentSelection } from './departments.mjs';
 import {
   emptyAgeGroupTable,
   emptySexCounts,
@@ -59,7 +62,7 @@ function uniqueMonthlySummaries(summaries, year, month) {
     && Number(summary.reportingMonth) <= ETHIOPIAN_REPORTING_MONTH_NAMES.length
     && (month === undefined || Number(summary.reportingMonth) === Number(month))
   ).forEach((summary) => {
-    const key = `${summary.facilityId || ''}|${summary.reportingYear}|${summary.reportingMonth}|${summary.diagnosisId}`;
+    const key = `${summary.facilityId || ''}|${summary.reportingYear}|${summary.reportingMonth}|${summary.department || ''}|${summary.diagnosisId}`;
     const previous = uniqueSummaries.get(key);
     if (!previous || String(summary.updatedAt || '') > String(previous.updatedAt || '')) {
       uniqueSummaries.set(key, summary);
@@ -68,8 +71,10 @@ function uniqueMonthlySummaries(summaries, year, month) {
   return [...uniqueSummaries.values()];
 }
 
-export function generateMonthlyAggregateReport(summaries, year, month) {
-  const matchingSummaries = uniqueMonthlySummaries(summaries, year, month);
+export function generateMonthlyAggregateReport(summaries, year, month, department) {
+  const matchingSummaries = uniqueMonthlySummaries(summaries, year, month)
+    .filter((summary) => department === undefined
+      || matchesDepartmentSelection(summary.department, department));
   const ageGroups = Object.fromEntries(
     MONTHLY_DIAGNOSIS_AGE_GROUPS.map(({ key, label }) => [key, {
       label,
@@ -350,8 +355,19 @@ function combineMonthlyCounts(report) {
   };
 }
 
-export function generateMonthlyReport(records, year, month, aggregateSummaries = [], diagnosisCatalog = []) {
-  const monthRecords = recordsForMonth(records, year, month);
+export function generateMonthlyReport(records, year, month, aggregateSummaries = [], diagnosisCatalog = [], department) {
+  if (department !== undefined && !isDepartmentSelection(department)) {
+    throw new TypeError('Select a valid department for the monthly report.');
+  }
+  const departmentRecords = department === undefined
+    ? records
+    : records.filter((record) => matchesDepartmentSelection(record.department, department));
+  const departmentSummaries = department === undefined
+    ? aggregateSummaries
+    : aggregateSummaries.filter((summary) =>
+      matchesDepartmentSelection(summary.department, department)
+    );
+  const monthRecords = recordsForMonth(departmentRecords, year, month);
   const adultRecords = monthRecords.filter(isAdultRecord);
   const outsideRecords = monthRecords.filter((record) => !isAdultRecord(record));
   let overall = emptySexCounts();
@@ -414,6 +430,7 @@ export function generateMonthlyReport(records, year, month, aggregateSummaries =
     month: ethiopianMonthName(month),
     monthNumber: Number(month),
     year: Number(year),
+    ...(department === undefined ? {} : { department }),
     periodRange: reportingPeriodRange(getEthiopianReportingPeriodBounds({ year, month })),
     overall,
     ageGroups,
@@ -422,7 +439,7 @@ export function generateMonthlyReport(records, year, month, aggregateSummaries =
     recordCount: monthRecords.length,
     adultCount: adultRecords.length,
     validation,
-    aggregate: generateMonthlyAggregateReport(aggregateSummaries, year, month),
+    aggregate: generateMonthlyAggregateReport(departmentSummaries, year, month, department),
   };
   report.combined = combineMonthlyCounts(report);
   return report;
@@ -541,6 +558,36 @@ export function generateYearlyReport(records, year, aggregateSummaries = [], dia
 export function generateDashboardStats(records, year, month, aggregateSummaries = [], diagnosisCatalog = []) {
   const monthly = generateMonthlyReport(records, year, month, aggregateSummaries, diagnosisCatalog);
   const yearly = generateYearlyReport(records, year, aggregateSummaries, diagnosisCatalog);
+  const bounds = getEthiopianReportingPeriodBounds({ year, month });
+  const dailyActivity = [];
+
+  if (bounds) {
+    const dailyTotals = new Map();
+    const cursor = new Date(`${bounds.from}T00:00:00Z`);
+    const end = new Date(`${bounds.through}T00:00:00Z`);
+
+    while (cursor <= end) {
+      const date = cursor.toISOString().slice(0, 10);
+      const ethiopianDate = getEthiopianDateParts(date);
+      dailyTotals.set(date, {
+        date,
+        day: ethiopianDate?.day || 0,
+        label: ethiopianDate ? `${ethiopianDate.day} ${ethiopianMonthName(ethiopianDate.month)}` : date,
+        total: 0,
+      });
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+
+    recordsForMonth(records, year, month)
+      .filter(isAdultRecord)
+      .forEach((record) => {
+        const date = todayGregorianISO(record.date);
+        const day = dailyTotals.get(date);
+        if (day) day.total += 1;
+      });
+
+    dailyActivity.push(...dailyTotals.values());
+  }
 
   return {
     monthly,
@@ -554,5 +601,6 @@ export function generateDashboardStats(records, year, month, aggregateSummaries 
       month: row.month.slice(0, 3),
       total: row.total,
     })),
+    dailyActivity,
   };
 }

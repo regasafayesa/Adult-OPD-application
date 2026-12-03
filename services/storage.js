@@ -35,6 +35,7 @@ export function enrichEncounter(input, existing = {}) {
     diagnosis: String(input.diagnosis || '').trim(),
     diagnosisId: existing.diagnosisId || input.diagnosisId || '',
     diagnosisCode: existing.diagnosisCode || input.diagnosisCode || '',
+    department: input.department || existing.department || null,
     ageGroup: classification.ageGroup,
     opdCategory: classification.opdCategory,
     includedInAdultReport: classification.includedInAdultReport,

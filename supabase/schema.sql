@@ -165,6 +165,7 @@ create table public.encounters (
   age_unit text not null default 'years'
     check (age_unit in ('years', 'months')),
   sex text not null check (sex in ('Male', 'Female')),
+  department text check (department is null or department in ('ADULT_OPD', 'EMERGENCY', 'YOUTH')),
   -- This is an encounter-time snapshot. Catalog renames must not rewrite it.
   diagnosis text not null check (diagnosis <> '' and diagnosis = btrim(diagnosis)),
   -- Nullable for compatibility with legacy rows; the insert trigger populates

@@ -1,6 +1,7 @@
 import { ADULT_AGE_GROUPS } from '../constants.js';
 import { getTallyGroupSizes, tallyMarks } from '../utils/tallyMarks.mjs';
 import { MONTHLY_DIAGNOSIS_AGE_GROUPS } from './monthlyDiagnosisCounts.mjs';
+import { departmentLabel } from './departments.mjs';
 
 export { tallyMarks };
 
@@ -148,6 +149,7 @@ export function buildMonthlyIctTallyRows(report) {
       summary.facilityId || '',
       summary.reportingYear,
       summary.reportingMonth,
+      summary.department || '',
       summary.diagnosisId,
     ].join('|');
     if (seenAggregateSummaries.has(dedupeKey)) return;
@@ -502,12 +504,14 @@ export async function exportMonthlyReportPdf(report, settings, hexColor = '#0000
   const pageWidth = doc.internal.pageSize.getWidth();
   const rows = buildMonthlyIctPdfRows(report);
   const monthYear = `${String(report.month).toUpperCase()} ${report.year}`;
+  const department = departmentLabel(report.department);
+  const title = department ? `${department} – ICT TALLY SHEET` : 'OPD – ICT TALLY SHEET';
 
   let y = 28;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(...theme.ink);
-  doc.text('OPD – ICT TALLY SHEET', pageWidth / 2, y, { align: 'center' });
+  doc.text(title, pageWidth / 2, y, { align: 'center' });
   y += 24;
 
   doc.setFont('helvetica', 'normal');
@@ -659,7 +663,7 @@ export async function exportMonthlyReportPdf(report, settings, hexColor = '#0000
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(9);
         doc.setTextColor(...theme.ink);
-        doc.text('OPD – ICT TALLY SHEET', pageWidth / 2, 20, { align: 'center' });
+        doc.text(title, pageWidth / 2, 20, { align: 'center' });
       }
     },
   });
@@ -679,7 +683,7 @@ export async function exportMonthlyReportPdf(report, settings, hexColor = '#0000
     doc.text(signoffText, pageWidth / 2, pageHeight - 12, { align: 'center' });
   }
 
-  doc.save(`OPD-Monthly-${report.month}-${report.year}.pdf`);
+  doc.save(`OPD-Monthly-${department ? `${report.department}-` : ''}${report.month}-${report.year}.pdf`);
 }
 
 export async function exportYearlyReportExcel(report, settings) {

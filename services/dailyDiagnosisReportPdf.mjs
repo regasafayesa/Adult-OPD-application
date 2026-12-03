@@ -1,4 +1,5 @@
 import { createDiagnosisColorMap, normalizeDiagnosisName } from './diagnosisColors.mjs';
+import { departmentLabel } from './departments.mjs';
 
 export async function createDailyDiagnosisReportPdf(report) {
   const { jsPDF } = await import('jspdf');
@@ -6,9 +7,15 @@ export async function createDailyDiagnosisReportPdf(report) {
   const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 30;
+  const department = departmentLabel(report.department);
+  const title = report.reportTitle || 'MONTHLY DIAGNOSIS REPORT';
+  const periodLabel = report.dailyDateLabel
+    ? `Encounter date: ${report.dailyDateLabel} E.C.`
+    : `Reporting month: ${report.monthName} ${report.year} E.C.`;
+  const headingLabel = `${periodLabel}${department ? ` · Department: ${department}` : ''}`;
 
   doc.setProperties({
-    title: `Monthly Diagnosis Report - ${report.monthName} ${report.year}`,
+    title: `${title} - ${headingLabel}`,
     subject: 'Individual patient diagnosis records',
     author: 'Buta Bedaso Health Center',
   });
@@ -17,11 +24,11 @@ export async function createDailyDiagnosisReportPdf(report) {
     doc.setTextColor(25, 55, 45);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(15);
-    doc.text('MONTHLY DIAGNOSIS REPORT', pageWidth / 2, 27, { align: 'center' });
+    doc.text(title, pageWidth / 2, 27, { align: 'center' });
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.text('Buta Bedaso Health Center', pageWidth / 2, 43, { align: 'center' });
-    doc.text(`Reporting month: ${report.monthName} ${report.year} E.C.`, pageWidth / 2, 57, {
+    doc.text(headingLabel, pageWidth / 2, 57, {
       align: 'center',
     });
   };
@@ -111,7 +118,13 @@ export async function createDailyDiagnosisReportPdf(report) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(96, 115, 104);
-    doc.text('No diagnosed patient records were found for this month.', margin, doc.lastAutoTable.finalY + 18);
+    doc.text(
+      report.dailyDateLabel
+        ? `No diagnosed patient records were found for ${report.dailyDateLabel}.`
+        : 'No diagnosed patient records were found for this month.',
+      margin,
+      doc.lastAutoTable.finalY + 18
+    );
   }
 
   const pageCount = doc.internal.getNumberOfPages();

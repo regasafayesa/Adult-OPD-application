@@ -12,6 +12,7 @@ function matchesRecord(left, right) {
     && left.age === right.age
     && left.sex === right.sex
     && left.diagnosis === right.diagnosis
+    && (left.department || null) === (right.department || null)
     && Boolean(left.isDemo) === Boolean(right.isDemo);
 }
 

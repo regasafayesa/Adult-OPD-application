@@ -15,6 +15,11 @@ import {
   MONTHLY_PDF_COLOR_OPTIONS,
   printMonthlyReport,
 } from '../services/export';
+import {
+  ALL_DEPARTMENTS,
+  PDF_DEPARTMENTS,
+  departmentLabel,
+} from '../services/departments.mjs';
 import './Reporting.css';
 
 export default function MonthlyReport() {
@@ -35,6 +40,7 @@ export default function MonthlyReport() {
   const [exportFormat, setExportFormat] = useState('pdf');
   const [pdfColorOption, setPdfColorOption] = useState('black');
   const [customPdfColor, setCustomPdfColor] = useState('#2563EB');
+  const [pdfDepartment, setPdfDepartment] = useState('');
   const [exportLoading, setExportLoading] = useState(false);
   const report = useMemo(() => generateMonthlyReport(year, month), [generateMonthlyReport, year, month]);
   const tallyRows = useMemo(() => buildMonthlyIctTallyRows(report), [report]);
@@ -55,6 +61,7 @@ export default function MonthlyReport() {
     setExportError('');
     setExportFormat('pdf');
     setPdfColorOption('black');
+    setPdfDepartment('');
     setShowExportDialog(true);
   }
 
@@ -63,7 +70,12 @@ export default function MonthlyReport() {
       setExportError('');
       setExportLoading(true);
       if (exportFormat === 'pdf') {
-        await exportMonthlyReportPdf(report, settings, pdfColor);
+        if (!pdfDepartment) {
+          setExportError('Select a department before generating the PDF.');
+          return;
+        }
+        const departmentReport = generateMonthlyReport(year, month, pdfDepartment);
+        await exportMonthlyReportPdf(departmentReport, settings, pdfColor);
       } else {
         await exportMonthlyReportDocx(report, settings);
       }
@@ -152,6 +164,33 @@ export default function MonthlyReport() {
             </div>
             {exportError && <p className="aopd-error" role="alert">{exportError}</p>}
 
+            {exportFormat === 'pdf' && (
+              <fieldset className="aopd-export-fieldset">
+                <legend>Department</legend>
+                <label className="aopd-export-department-option">
+                  Select department
+                  <select
+                    value={pdfDepartment}
+                    onChange={(event) => setPdfDepartment(event.target.value)}
+                    required
+                    aria-label="PDF report department"
+                  >
+                    <option value="">Choose a department</option>
+                    {PDF_DEPARTMENTS.map(({ id, label }) => (
+                      <option key={id} value={id}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+                {pdfDepartment && (
+                  <p className="aopd-export-department-note">
+                    This PDF will include {pdfDepartment === ALL_DEPARTMENTS
+                      ? 'encounters and registration-book counts from all classified departments'
+                      : `${departmentLabel(pdfDepartment)} encounters and registration-book counts`}.
+                  </p>
+                )}
+              </fieldset>
+            )}
+
             <fieldset className="aopd-export-fieldset">
               <legend>Report format</legend>
               <label className="aopd-export-format-option">
@@ -219,7 +258,9 @@ export default function MonthlyReport() {
                 <div className="aopd-export-preview" aria-live="polite">
                   <span>Selected color preview</span>
                   <div className="aopd-export-preview-sample" style={{ '--export-preview': pdfColor }}>
-                    <strong>OPD – ICT TALLY SHEET</strong>
+                    <strong>{pdfDepartment
+                      ? `${departmentLabel(pdfDepartment)} – ICT TALLY SHEET`
+                      : 'OPD – ICT TALLY SHEET'}</strong>
                     <span>MALE　 FEMALE　 TOTAL COUNT</span>
                     <span>||||/　 12　 ─────────</span>
                   </div>
@@ -243,7 +284,12 @@ export default function MonthlyReport() {
               >
                 Cancel
               </button>
-              <button type="button" className="aopd-btn" onClick={handleExport} disabled={exportLoading}>
+              <button
+                type="button"
+                className="aopd-btn"
+                onClick={handleExport}
+                disabled={exportLoading || (exportFormat === 'pdf' && !pdfDepartment)}
+              >
                 {exportLoading
                   ? 'Generating…'
                   : `Generate / Download ${exportFormat === 'pdf' ? 'PDF' : 'Word Document'}`}

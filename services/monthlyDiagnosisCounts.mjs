@@ -1,3 +1,5 @@
+import { isDepartment, monthlyDiagnosisCountIdentity } from './departments.mjs';
+
 export const MONTHLY_DIAGNOSIS_AGE_GROUPS = [
   { key: 'below1', label: 'Below 1 year', femaleField: 'below1Female', maleField: 'below1Male' },
   { key: 'months12To59', label: '12–59 months', femaleField: 'months12To59Female', maleField: 'months12To59Male' },
@@ -64,6 +66,7 @@ export function calculateMonthlyDiagnosisTotals(counts) {
 export function validateMonthlyDiagnosisCount(entry, { diagnoses = [] } = {}) {
   const errors = {};
 
+  if (!isDepartment(entry.department)) errors.department = 'Select a department.';
   if (!Number.isInteger(Number(entry.reportingYear))
       || Number(entry.reportingYear) < 1
       || Number(entry.reportingYear) > 9999) {
@@ -111,6 +114,7 @@ export function monthlyDiagnosisCountPayload(entry, facilityId) {
     reporting_year: Number(entry.reportingYear),
     reporting_month: Number(entry.reportingMonth),
     reporting_calendar: entry.reportingCalendar === 'gregorian' ? 'gregorian' : 'ethiopian',
+    department: entry.department || null,
     diagnosis_id: entry.diagnosisId,
     diagnosis_source: entry.diagnosisId.startsWith('official:') ? 'official' : 'facility',
     registration_book_total: entry.registrationBookTotal === ''
@@ -137,6 +141,7 @@ export function mapMonthlyDiagnosisCountRow(row, diagnoses = []) {
     reportingYear: row.reporting_year,
     reportingMonth: row.reporting_month,
     reportingCalendar: row.reporting_calendar === 'ethiopian' ? 'ethiopian' : 'gregorian',
+    department: row.department || null,
     diagnosisId: row.diagnosis_id,
     diagnosisSource: row.diagnosis_source,
     diagnosisName: diagnosis?.name || 'Unavailable diagnosis',
@@ -164,6 +169,7 @@ export function monthlyDiagnosisCountRowsMatch(left, right) {
     && Number(left.reportingMonth) === Number(right.reportingMonth)
     && (left.reportingCalendar === 'gregorian' ? 'gregorian' : 'ethiopian')
       === (right.reportingCalendar === 'gregorian' ? 'gregorian' : 'ethiopian')
+    && (left.department || null) === (right.department || null)
     && left.diagnosisId === right.diagnosisId
     && (left.diagnosisSource || (left.diagnosisId.startsWith('official:') ? 'official' : 'facility'))
       === (right.diagnosisSource || (right.diagnosisId.startsWith('official:') ? 'official' : 'facility'))
@@ -179,7 +185,7 @@ export async function saveMonthlyDiagnosisCountBatches(
   entries,
   { saveBatch, findByDiagnosisIds, batchSize = 100, verifyDiagnosisIds = [], onProgress = () => {} }
 ) {
-  const savedByDiagnosis = new Map();
+  const savedByIdentity = new Map();
   const errors = [];
   const uncertainDiagnosisIds = new Set();
   const blockedDiagnosisIds = new Set();
@@ -191,87 +197,113 @@ export async function saveMonthlyDiagnosisCountBatches(
   }
   let processed = 0;
 
-  async function reconcile(diagnosisIds, failureMessage) {
+  async function reconcile(identities, failureMessage) {
+    const attemptedEntries = entries.filter((entry) =>
+      identities.includes(monthlyDiagnosisCountIdentity(entry))
+    );
     let existingRows;
     try {
-      existingRows = await findByDiagnosisIds(diagnosisIds);
+      existingRows = await findByDiagnosisIds(
+        [...new Set(attemptedEntries.map((entry) => entry.diagnosisId))],
+        attemptedEntries
+      );
     } catch (error) {
-      diagnosisIds.forEach((id) => uncertainDiagnosisIds.add(id));
-      diagnosisIds.forEach((id) => errors.push({
-        diagnosisId: id,
+      attemptedEntries.forEach((entry) => uncertainDiagnosisIds.add(monthlyDiagnosisCountIdentity(entry)));
+      attemptedEntries.forEach((entry) => errors.push({
+        diagnosisId: entry.diagnosisId,
+        department: entry.department || null,
         message: `${failureMessage || 'Save outcome is uncertain.'} Could not verify the saved state: ${error.message || 'connection unavailable'}`,
       }));
       return;
     }
 
-    const existingByDiagnosis = new Map(existingRows.map((row) => [row.diagnosisId, row]));
-    diagnosisIds.forEach((diagnosisId) => {
-      const attempted = entries.find((entry) => entry.diagnosisId === diagnosisId);
-      const existing = existingByDiagnosis.get(diagnosisId);
+    const existingByIdentity = new Map(existingRows.map((row) => [
+      monthlyDiagnosisCountIdentity(row),
+      row,
+    ]));
+    identities.forEach((identity) => {
+      const attempted = attemptedEntries.find((entry) =>
+        monthlyDiagnosisCountIdentity(entry) === identity
+      );
+      if (!attempted) return;
+      const existing = existingByIdentity.get(identity);
       if (existing && monthlyDiagnosisCountRowsMatch(existing, attempted)) {
-        savedByDiagnosis.set(diagnosisId, existing);
+        savedByIdentity.set(identity, existing);
       } else if (existing) {
-        blockedDiagnosisIds.add(diagnosisId);
+        blockedDiagnosisIds.add(identity);
         errors.push({
-          diagnosisId,
+          diagnosisId: attempted.diagnosisId,
+          department: attempted.department || null,
           message: 'A different saved summary already exists. Remove this pending copy, then edit the saved summary.',
         });
       } else {
-        verifiedMissingIds.add(diagnosisId);
-        if (failureMessage) errors.push({ diagnosisId, message: failureMessage });
+        verifiedMissingIds.add(identity);
+        if (failureMessage) errors.push({
+          diagnosisId: attempted.diagnosisId,
+          department: attempted.department || null,
+          message: failureMessage,
+        });
       }
     });
   }
 
-  const entriesToVerify = entries.filter((entry) => verifySet.has(entry.diagnosisId));
+  const entriesToVerify = entries.filter((entry) =>
+    verifySet.has(monthlyDiagnosisCountIdentity(entry))
+  );
   if (entriesToVerify.length > 0) {
-    await reconcile(entriesToVerify.map((entry) => entry.diagnosisId));
+    await reconcile(entriesToVerify.map(monthlyDiagnosisCountIdentity));
     processed += entriesToVerify.length;
-    onProgress({ completed: processed, total: entries.length, saved: savedByDiagnosis.size });
+    onProgress({ completed: processed, total: entries.length, saved: savedByIdentity.size });
   }
 
   const entriesToSave = entries.filter((entry) =>
-    !savedByDiagnosis.has(entry.diagnosisId)
-    && !blockedDiagnosisIds.has(entry.diagnosisId)
-    && !uncertainDiagnosisIds.has(entry.diagnosisId)
-    && (!verifySet.has(entry.diagnosisId) || verifiedMissingIds.has(entry.diagnosisId))
+    !savedByIdentity.has(monthlyDiagnosisCountIdentity(entry))
+    && !blockedDiagnosisIds.has(monthlyDiagnosisCountIdentity(entry))
+    && !uncertainDiagnosisIds.has(monthlyDiagnosisCountIdentity(entry))
+    && (!verifySet.has(monthlyDiagnosisCountIdentity(entry))
+      || verifiedMissingIds.has(monthlyDiagnosisCountIdentity(entry)))
   );
 
   for (const batch of batchesFor(entriesToSave, batchSize)) {
-    const diagnosisIds = batch.map((entry) => entry.diagnosisId);
+    const identities = batch.map(monthlyDiagnosisCountIdentity);
     try {
       const savedRows = await saveBatch(batch);
-      const savedById = new Map(savedRows.map((row) => [row.diagnosisId, row]));
-      const missingIds = [];
+      const savedById = new Map(savedRows.map((row) => [
+        monthlyDiagnosisCountIdentity(row),
+        row,
+      ]));
+      const missingIdentities = [];
       batch.forEach((entry) => {
-        const saved = savedById.get(entry.diagnosisId);
+        const identity = monthlyDiagnosisCountIdentity(entry);
+        const saved = savedById.get(identity);
         if (saved && monthlyDiagnosisCountRowsMatch(saved, entry)) {
-          savedByDiagnosis.set(entry.diagnosisId, saved);
+          savedByIdentity.set(identity, saved);
         } else if (saved) {
           errors.push({
             diagnosisId: entry.diagnosisId,
+            department: entry.department || null,
             message: 'The cloud returned a different summary than the one submitted.',
           });
         } else {
-          missingIds.push(entry.diagnosisId);
+          missingIdentities.push(identity);
         }
       });
-      if (missingIds.length > 0) {
-        await reconcile(missingIds, 'The cloud did not confirm this summary.');
+      if (missingIdentities.length > 0) {
+        await reconcile(missingIdentities, 'The cloud did not confirm this summary.');
       }
     } catch (error) {
       await reconcile(
-        diagnosisIds,
+        identities,
         error.message || 'The batch response was interrupted.'
       );
     }
     processed += batch.length;
-    onProgress({ completed: processed, total: entries.length, saved: savedByDiagnosis.size });
+    onProgress({ completed: processed, total: entries.length, saved: savedByIdentity.size });
   }
 
   return {
     savedRecords: entries
-      .map((entry) => savedByDiagnosis.get(entry.diagnosisId))
+      .map((entry) => savedByIdentity.get(monthlyDiagnosisCountIdentity(entry)))
       .filter(Boolean),
     errors,
     uncertainDiagnosisIds: [...uncertainDiagnosisIds],

@@ -292,6 +292,32 @@
   font-weight: 750;
 }
 
+.aopd-export-department-option {
+  display: grid;
+  width: min(100%, 340px);
+  gap: 0.4rem;
+  color: var(--aopd-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.aopd-export-department-option select {
+  min-height: 2.5rem;
+  border: 1px solid var(--aopd-line);
+  border-radius: 8px;
+  padding: 0.45rem 0.6rem;
+  background: #fff;
+  color: var(--aopd-deep);
+  font: inherit;
+}
+
+.aopd-export-department-note {
+  width: 100%;
+  margin: 0;
+  color: var(--aopd-muted);
+  font-size: 0.82rem;
+}
+
 .aopd-export-format-option,
 .aopd-export-color-option {
   display: inline-flex;

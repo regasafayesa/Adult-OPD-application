@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import DiagnosisAutocomplete from '../components/common/DiagnosisAutocomplete';
 import HelpHint from '../components/common/HelpHint';
@@ -14,6 +14,12 @@ import {
   MONTHLY_DIAGNOSIS_AGE_GROUPS,
   validateMonthlyDiagnosisCount,
 } from '../services/monthlyDiagnosisCounts.mjs';
+import {
+  DEPARTMENTS,
+  departmentLabel,
+  isDepartment,
+  monthlyDiagnosisCountIdentity,
+} from '../services/departments.mjs';
 import { createId } from '../services/storage';
 import './AggregateEntry.css';
 
@@ -38,7 +44,19 @@ function getCountField(ageGroupKey, sex) {
   return sex === SEX.FEMALE ? group.femaleField : group.maleField;
 }
 
-export default function AggregateEntry({ embedded = false }) {
+const AggregateEntry = forwardRef(function AggregateEntry({
+  embedded = false,
+  bulk = false,
+  sharedQueue,
+  onQueueChange,
+  showQueue = true,
+  reportingYear,
+  reportingMonth,
+  department: sharedDepartment,
+  onDepartmentChange,
+  onReportingPeriodChange,
+  onUncertainChange,
+}, ref) {
   const location = useLocation();
   const navigate = useNavigate();
   const {
@@ -50,20 +68,52 @@ export default function AggregateEntry({ embedded = false }) {
     isCloud,
   } = useAdultOpd();
   const initialPeriod = currentEthiopianReportingPeriod();
-  const [year, setYear] = useState(initialPeriod.year);
-  const [month, setMonth] = useState(initialPeriod.month);
+  const [localYear, setYear] = useState(initialPeriod.year);
+  const [localMonth, setMonth] = useState(initialPeriod.month);
+  const [localDepartment, setLocalDepartment] = useState(() =>
+    location.state?.aggregateEdit?.item?.department || ''
+  );
+  const activeDepartment = sharedDepartment === undefined ? localDepartment : sharedDepartment;
+  const year = reportingYear === undefined ? localYear : reportingYear;
+  const month = reportingMonth === undefined ? localMonth : reportingMonth;
   const [entry, setEntry] = useState(blankEntry);
-  const [queued, setQueued] = useState([]);
+  const [localQueued, setQueued] = useState([]);
   const [editingId, setEditingId] = useState('');
   const [editingSaved, setEditingSaved] = useState(false);
   const [editingDiagnosisId, setEditingDiagnosisId] = useState('');
+  const [editingCell, setEditingCell] = useState(null);
   const [errors, setErrors] = useState({});
   const [saveError, setSaveError] = useState('');
   const [success, setSuccess] = useState('');
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState(null);
   const [uncertainIds, setUncertainIds] = useState([]);
+  const [bulkCounts, setBulkCounts] = useState(() => Object.fromEntries(
+    MONTHLY_DIAGNOSIS_AGE_GROUPS.map(({ key }) => [key, { male: '', female: '' }])
+  ));
   const savingRef = useRef(false);
+  const queued = Array.isArray(sharedQueue) ? sharedQueue : localQueued;
+
+  function updateQueued(updater) {
+    const next = typeof updater === 'function' ? updater(queued) : updater;
+    if (Array.isArray(sharedQueue)) onQueueChange?.(next);
+    else setQueued(next);
+  }
+
+  function changeReportingPeriod(nextYear, nextMonth) {
+    if (onReportingPeriodChange) {
+      onReportingPeriodChange({ year: nextYear, month: nextMonth });
+      return;
+    }
+    if (nextYear !== undefined) setYear(nextYear);
+    if (nextMonth !== undefined) setMonth(nextMonth);
+  }
+
+  function changeDepartment(nextDepartment) {
+    if (sharedDepartment === undefined) setLocalDepartment(nextDepartment);
+    else onDepartmentChange?.(nextDepartment);
+    setErrors((previous) => ({ ...previous, department: '' }));
+  }
 
   useEffect(() => {
     const editRequest = location.state?.aggregateEdit;
@@ -77,8 +127,8 @@ export default function AggregateEntry({ embedded = false }) {
       return;
     }
 
-    setYear(Number(item.reportingYear));
-    setMonth(Number(item.reportingMonth));
+    changeReportingPeriod(Number(item.reportingYear), Number(item.reportingMonth));
+    changeDepartment(item.department || '');
     setEntry({
       diagnosisId: item.diagnosisId,
       diagnosisName: item.diagnosisName,
@@ -88,7 +138,22 @@ export default function AggregateEntry({ embedded = false }) {
       registrationBookTotal: item.registrationBookTotal ?? '',
       notes: item.notes || '',
       discrepancyConfirmed: false,
+      department: item.department || null,
+      summaryId: item.id,
+      expectedUpdatedAt: item.updatedAt,
     });
+    if (bulk) {
+      const countKey = sex === SEX.MALE ? 'male' : 'female';
+      setEditingCell({ ageGroupKey, sex });
+      setBulkCounts(Object.fromEntries(MONTHLY_DIAGNOSIS_AGE_GROUPS.map(({ key }) => [
+        key,
+        { male: '', female: '' },
+      ])));
+      setBulkCounts((previous) => ({
+        ...previous,
+        [ageGroupKey]: { ...previous[ageGroupKey], [countKey]: String(item[field] ?? '0') },
+      }));
+    }
     setEditingSaved(true);
     setEditingDiagnosisId(item.diagnosisId);
     setErrors({});
@@ -104,15 +169,19 @@ export default function AggregateEntry({ embedded = false }) {
   const queuedSummaries = useMemo(() => {
     const summariesByDiagnosis = new Map();
     queued.forEach((item) => {
-      let summary = summariesByDiagnosis.get(item.diagnosisId);
+      const identity = monthlyDiagnosisCountIdentity(item);
+      let summary = summariesByDiagnosis.get(identity);
       if (!summary) {
-        const saved = savedForPeriod.find((record) => record.diagnosisId === item.diagnosisId);
+        const saved = savedForPeriod.find((record) =>
+          monthlyDiagnosisCountIdentity(record) === identity
+        );
         summary = saved
           ? { ...saved }
           : {
               ...emptyMonthlyDiagnosisCounts(),
               id: item.summaryId,
               facilityId: item.facilityId || '',
+              department: item.department || null,
               registrationBookTotal: '',
               notes: '',
               discrepancyConfirmed: false,
@@ -120,14 +189,15 @@ export default function AggregateEntry({ embedded = false }) {
         summary = {
           ...summary,
           id: summary.id || item.summaryId,
+          expectedUpdatedAt: summary.updatedAt || summary.expectedUpdatedAt || item.expectedUpdatedAt,
           reportingYear: Number(year),
           reportingMonth: Number(month),
           reportingCalendar: 'ethiopian',
+          department: item.department || null,
           diagnosisId: item.diagnosisId,
           diagnosisName: item.diagnosisName,
           diagnosisCode: item.diagnosisCode,
           diagnosisSource: item.diagnosisSource,
-          expectedUpdatedAt: summary.updatedAt || summary.expectedUpdatedAt,
         };
       }
       const field = getCountField(item.ageGroupKey, item.sex);
@@ -135,7 +205,7 @@ export default function AggregateEntry({ embedded = false }) {
       summary.registrationBookTotal = item.registrationBookTotal;
       summary.notes = item.notes;
       summary.discrepancyConfirmed = item.discrepancyConfirmed;
-      summariesByDiagnosis.set(item.diagnosisId, summary);
+      summariesByDiagnosis.set(identity, summary);
     });
     return [...summariesByDiagnosis.values()];
   }, [month, queued, savedForPeriod, year]);
@@ -149,9 +219,21 @@ export default function AggregateEntry({ embedded = false }) {
     totals[item.sex === SEX.MALE ? 'male' : 'female'] += count;
     return totals;
   }, { cases: 0, male: 0, female: 0 }), [queued]);
+  const bulkTotals = useMemo(() => MONTHLY_DIAGNOSIS_AGE_GROUPS.reduce((totals, group) => {
+    totals.male += Number(bulkCounts[group.key].male) || 0;
+    totals.female += Number(bulkCounts[group.key].female) || 0;
+    return totals;
+  }, { male: 0, female: 0 }), [bulkCounts]);
   const selectedDiagnosis = diagnoses.find((item) => item.id === entry.diagnosisId);
-  const selectedSummary = queuedSummaries.find((item) => item.diagnosisId === entry.diagnosisId)
-    || savedForPeriod.find((item) => item.diagnosisId === entry.diagnosisId);
+  const selectedIdentity = monthlyDiagnosisCountIdentity({
+    department: activeDepartment,
+    diagnosisId: entry.diagnosisId,
+  });
+  const selectedSummary = queuedSummaries.find((item) =>
+    monthlyDiagnosisCountIdentity(item) === selectedIdentity
+  ) || savedForPeriod.find((item) =>
+    monthlyDiagnosisCountIdentity(item) === selectedIdentity
+  );
   const countField = getCountField(entry.ageGroupKey, entry.sex);
   const candidateSummary = selectedDiagnosis && countField
     ? {
@@ -159,6 +241,7 @@ export default function AggregateEntry({ embedded = false }) {
         reportingYear: Number(year),
         reportingMonth: Number(month),
         reportingCalendar: 'ethiopian',
+        department: activeDepartment,
         diagnosisId: selectedDiagnosis.id,
         diagnosisName: selectedDiagnosis.name,
         [countField]: entry.count,
@@ -169,6 +252,31 @@ export default function AggregateEntry({ embedded = false }) {
     : null;
   const candidateTotals = candidateSummary
     ? calculateMonthlyDiagnosisTotals(candidateSummary)
+    : null;
+  const bulkCandidateSummary = selectedDiagnosis
+    ? {
+        ...(selectedSummary || emptyMonthlyDiagnosisCounts()),
+        reportingYear: Number(year),
+        reportingMonth: Number(month),
+        reportingCalendar: 'ethiopian',
+        department: activeDepartment,
+        diagnosisId: selectedDiagnosis.id,
+        diagnosisName: selectedDiagnosis.name,
+        ...Object.fromEntries(MONTHLY_DIAGNOSIS_AGE_GROUPS.flatMap((group) => [
+          [group.maleField, bulkCounts[group.key].male === ''
+            ? selectedSummary?.[group.maleField] ?? '0'
+            : bulkCounts[group.key].male],
+          [group.femaleField, bulkCounts[group.key].female === ''
+            ? selectedSummary?.[group.femaleField] ?? '0'
+            : bulkCounts[group.key].female],
+        ])),
+        registrationBookTotal: entry.registrationBookTotal,
+        notes: entry.notes,
+        discrepancyConfirmed: entry.discrepancyConfirmed,
+      }
+    : null;
+  const bulkCandidateTotals = bulkCandidateSummary
+    ? calculateMonthlyDiagnosisTotals(bulkCandidateSummary)
     : null;
   function changeCount(field, value) {
     setEntry((previous) => ({
@@ -186,9 +294,13 @@ export default function AggregateEntry({ embedded = false }) {
 
   function selectDiagnosis(value) {
     const diagnosis = diagnoses.find((item) => item.name === value && item.active !== false);
+    const identity = monthlyDiagnosisCountIdentity({
+      department: activeDepartment,
+      diagnosisId: diagnosis?.id || '',
+    });
     const summary = diagnosis
-      ? queuedSummaries.find((item) => item.diagnosisId === diagnosis.id)
-        || savedForPeriod.find((item) => item.diagnosisId === diagnosis.id)
+      ? queuedSummaries.find((item) => monthlyDiagnosisCountIdentity(item) === identity)
+        || savedForPeriod.find((item) => monthlyDiagnosisCountIdentity(item) === identity)
       : null;
     setEntry((previous) => ({
       ...previous,
@@ -211,11 +323,27 @@ export default function AggregateEntry({ embedded = false }) {
     );
     const originalQueued = queued.find((item) => item.id === editingId);
     const originalDiagnosisId = originalQueued?.diagnosisId || editingDiagnosisId;
+    if (!isDepartment(activeDepartment)) {
+      setErrors({ department: 'Select a department before adding registration-book counts.' });
+      return;
+    }
+    if (originalQueued && originalQueued.department !== activeDepartment) {
+      setErrors({ department: 'A pending count cannot be moved to another department. Cancel editing and start a new count.' });
+      return;
+    }
+    if (editingSaved && isDepartment(entry.department) && entry.department !== activeDepartment) {
+      setErrors({ department: 'A saved count cannot be moved to another department from this form.' });
+      return;
+    }
     if (diagnosis && originalDiagnosisId && originalDiagnosisId !== diagnosis.id) {
       setErrors({ diagnosisId: 'A pending count cannot be moved to another diagnosis. Cancel and start a new count.' });
       return;
     }
-    if (diagnosis && uncertainIds.includes(diagnosis.id)) {
+    const identity = monthlyDiagnosisCountIdentity({
+      department: activeDepartment,
+      diagnosisId: diagnosis?.id || '',
+    });
+    if (diagnosis && uncertainIds.includes(identity)) {
       setErrors({ diagnosisId: 'This diagnosis has an unconfirmed save. Retry or resolve that save before adding more counts.' });
       return;
     }
@@ -241,14 +369,20 @@ export default function AggregateEntry({ embedded = false }) {
       return;
     }
 
-    const existingSummary = queuedSummaries.find((item) => item.diagnosisId === diagnosis.id)
-      || savedForPeriod.find((item) => item.diagnosisId === diagnosis.id);
+    const existingSummary = queuedSummaries.find((item) =>
+      monthlyDiagnosisCountIdentity(item) === identity
+    ) || savedForPeriod.find((item) =>
+      monthlyDiagnosisCountIdentity(item) === identity
+    ) || (editingSaved
+      ? savedForPeriod.find((item) => item.id === entry.summaryId)
+      : null);
     const nextSummary = {
       ...(existingSummary || emptyMonthlyDiagnosisCounts()),
-      id: existingSummary?.id || createId('aggregate'),
+      id: existingSummary?.id || entry.summaryId || createId('aggregate'),
       reportingYear: Number(year),
       reportingMonth: Number(month),
       reportingCalendar: 'ethiopian',
+      department: activeDepartment,
       diagnosisId: diagnosis.id,
       diagnosisName: diagnosis.name,
       diagnosisCode: diagnosis.code || '',
@@ -274,7 +408,7 @@ export default function AggregateEntry({ embedded = false }) {
       return;
     }
     const duplicate = queued.find((item) =>
-      item.diagnosisId === diagnosis.id
+      monthlyDiagnosisCountIdentity(item) === identity
       && item.ageGroupKey === entry.ageGroupKey
       && item.sex === entry.sex
       && item.id !== editingId
@@ -283,9 +417,11 @@ export default function AggregateEntry({ embedded = false }) {
       id: editingId || duplicate?.id || createId('aggregate-count'),
       summaryId: nextSummary.id,
       facilityId: existingSummary?.facilityId || '',
+      expectedUpdatedAt: existingSummary?.updatedAt || existingSummary?.expectedUpdatedAt || entry.expectedUpdatedAt,
       reportingYear: Number(year),
       reportingMonth: Number(month),
       reportingCalendar: 'ethiopian',
+      department: activeDepartment,
       diagnosisId: diagnosis.id,
       diagnosisName: diagnosis.name,
       diagnosisCode: diagnosis.code || '',
@@ -297,7 +433,7 @@ export default function AggregateEntry({ embedded = false }) {
       notes: entry.notes,
       discrepancyConfirmed: entry.discrepancyConfirmed,
     };
-    setQueued((previous) => {
+    updateQueued((previous) => {
       const withoutReplaced = previous.filter((item) =>
         item.id !== editingId && item.id !== duplicate?.id
       );
@@ -313,11 +449,160 @@ export default function AggregateEntry({ embedded = false }) {
     setErrors({});
   }
 
+  function queueBulkEntry(event) {
+    event.preventDefault();
+    setSaveError('');
+    setSuccess('');
+    const diagnosis = diagnoses.find((item) =>
+      item.id === entry.diagnosisId && item.active !== false
+    );
+    if (!isDepartment(activeDepartment)) {
+      setErrors({ department: 'Select a department before adding registration-book counts.' });
+      return;
+    }
+    if (!diagnosis) {
+      setErrors({ diagnosisId: 'Select an active diagnosis from the configured list.' });
+      return;
+    }
+    const identity = monthlyDiagnosisCountIdentity({
+      department: activeDepartment,
+      diagnosisId: diagnosis.id,
+    });
+    if (uncertainIds.includes(identity)) {
+      setErrors({ diagnosisId: 'This diagnosis has an unconfirmed save. Retry or resolve that save before adding more counts.' });
+      return;
+    }
+    const originalQueued = queued.find((item) => item.id === editingId);
+    const originalDiagnosisId = originalQueued?.diagnosisId || editingDiagnosisId;
+    if (originalQueued && originalQueued.department !== activeDepartment) {
+      setErrors({ department: 'A pending count cannot be moved to another department. Cancel editing and start a new count.' });
+      return;
+    }
+    if (editingSaved && isDepartment(entry.department) && entry.department !== activeDepartment) {
+      setErrors({ department: 'A saved count cannot be moved to another department from this form.' });
+      return;
+    }
+    if (originalDiagnosisId && originalDiagnosisId !== diagnosis.id) {
+      setErrors({ diagnosisId: 'A pending count cannot be moved to another diagnosis. Cancel and start a new count.' });
+      return;
+    }
+    if (!Number.isInteger(Number(year)) || Number(year) < 1 || Number(year) > 9999
+        || !Number.isInteger(Number(month)) || Number(month) < 1 || Number(month) > 12) {
+      setErrors({ reportingPeriod: 'Select a valid Ethiopian reporting period.' });
+      return;
+    }
+
+    const suppliedFields = [];
+    const nextSummary = {
+      ...(queuedSummaries.find((item) => monthlyDiagnosisCountIdentity(item) === identity)
+        || savedForPeriod.find((item) => monthlyDiagnosisCountIdentity(item) === identity)
+        || (editingSaved
+          ? savedForPeriod.find((item) => item.id === entry.summaryId)
+          : null)
+        || emptyMonthlyDiagnosisCounts()),
+      reportingYear: Number(year),
+      reportingMonth: Number(month),
+      reportingCalendar: 'ethiopian',
+      department: activeDepartment,
+      diagnosisId: diagnosis.id,
+      diagnosisName: diagnosis.name,
+      diagnosisCode: diagnosis.code || '',
+      diagnosisSource: diagnosis.official ? 'official' : 'facility',
+      registrationBookTotal: entry.registrationBookTotal,
+      notes: entry.notes,
+      discrepancyConfirmed: entry.discrepancyConfirmed,
+    };
+    const nextErrors = {};
+
+    MONTHLY_DIAGNOSIS_AGE_GROUPS.forEach((group) => {
+      [SEX.MALE, SEX.FEMALE].forEach((sex) => {
+        const value = String(bulkCounts[group.key][sex.toLowerCase()] ?? '').trim();
+        if (value === '') return;
+        const field = sex === SEX.MALE ? group.maleField : group.femaleField;
+        if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) > 2147483647) {
+          nextErrors[`${group.key}-${sex}`] = 'Enter a supported non-negative whole number.';
+          return;
+        }
+        suppliedFields.push({ group, sex, field, value });
+        nextSummary[field] = value;
+      });
+    });
+
+    if (!suppliedFields.length && !Object.keys(nextErrors).length) {
+      nextErrors.counts = 'Enter at least one male or female count.';
+    }
+    if (editingCell && suppliedFields.some(({ group, sex }) =>
+      group.key !== editingCell.ageGroupKey || sex !== editingCell.sex
+    )) {
+      nextErrors.counts = 'Edit the existing age-group and sex cell only. Start a new count to enter another cell.';
+    }
+    if (Object.keys(nextErrors).length) {
+      setErrors(nextErrors);
+      return;
+    }
+    const validation = validateMonthlyDiagnosisCount(nextSummary, { diagnoses });
+    if (!validation.valid) {
+      setErrors({
+        ...(validation.errors.discrepancyConfirmed
+          ? { discrepancyConfirmed: validation.errors.discrepancyConfirmed }
+          : {}),
+        ...(validation.errors.registrationBookTotal
+          ? { registrationBookTotal: validation.errors.registrationBookTotal }
+          : {}),
+      });
+      return;
+    }
+
+    const summaryId = nextSummary.id || createId('aggregate');
+    const existingIds = new Set(suppliedFields.map(({ group, sex }) => `${group.key}:${sex}`));
+    const updatedQueue = queued.filter((item) => (
+      item.id !== editingId
+      && (monthlyDiagnosisCountIdentity(item) !== identity
+        || !existingIds.has(`${item.ageGroupKey}:${item.sex}`))
+    ));
+    suppliedFields.forEach(({ group, sex, value }) => {
+      const previous = queued.find((item) =>
+        monthlyDiagnosisCountIdentity(item) === identity
+        && item.ageGroupKey === group.key
+        && item.sex === sex
+      );
+      updatedQueue.push({
+        id: previous?.id || createId('aggregate-count'),
+        summaryId,
+        facilityId: nextSummary.facilityId || '',
+        expectedUpdatedAt: nextSummary.updatedAt || nextSummary.expectedUpdatedAt || entry.expectedUpdatedAt,
+        reportingYear: Number(year),
+        reportingMonth: Number(month),
+        reportingCalendar: 'ethiopian',
+        department: activeDepartment,
+        diagnosisId: diagnosis.id,
+        diagnosisName: diagnosis.name,
+        diagnosisCode: diagnosis.code || '',
+        diagnosisSource: diagnosis.official ? 'official' : 'facility',
+        ageGroupKey: group.key,
+        sex,
+        count: value,
+        registrationBookTotal: entry.registrationBookTotal,
+        notes: entry.notes,
+        discrepancyConfirmed: entry.discrepancyConfirmed,
+      });
+    });
+    updateQueued(updatedQueue);
+    setBulkCounts(Object.fromEntries(MONTHLY_DIAGNOSIS_AGE_GROUPS.map(({ key }) => [key, { male: '', female: '' }])));
+    setEntry(blankEntry());
+    setEditingId('');
+    setEditingSaved(false);
+    setEditingDiagnosisId('');
+    setEditingCell(null);
+    setErrors({});
+    setSuccess('Registration-book counts added to the pending queue.');
+  }
+
   function editEntry(item, ageGroupKey, sex) {
     const group = MONTHLY_DIAGNOSIS_AGE_GROUPS.find(({ key }) => key === ageGroupKey);
     const field = group && (sex === SEX.FEMALE ? group.femaleField : group.maleField);
-    setYear(Number(item.reportingYear));
-    setMonth(Number(item.reportingMonth));
+    changeReportingPeriod(Number(item.reportingYear), Number(item.reportingMonth));
+    changeDepartment(item.department || '');
     setEntry({
       diagnosisId: item.diagnosisId,
       diagnosisName: item.diagnosisName,
@@ -327,33 +612,55 @@ export default function AggregateEntry({ embedded = false }) {
       registrationBookTotal: item.registrationBookTotal ?? '',
       notes: item.notes || '',
       discrepancyConfirmed: false,
+      department: item.department || null,
+      summaryId: item.summaryId || item.id,
+      expectedUpdatedAt: item.expectedUpdatedAt || item.updatedAt,
     });
     setEditingId(item.id);
     setEditingSaved(false);
     setEditingDiagnosisId(item.diagnosisId);
+    setEditingCell({ ageGroupKey, sex });
     setErrors({});
     setSaveError('');
+    if (bulk) {
+      setBulkCounts(Object.fromEntries(MONTHLY_DIAGNOSIS_AGE_GROUPS.map(({ key }) => [
+        key,
+        { male: '', female: '' },
+      ])));
+      setBulkCounts((previous) => ({
+        ...previous,
+        [ageGroupKey]: {
+          ...previous[ageGroupKey],
+          [sex.toLowerCase()]: String(item.count ?? '0'),
+        },
+      }));
+    }
   }
 
   function removeEntry(id) {
-    setQueued((previous) => previous.filter((record) => record.id !== id));
+    updateQueued((previous) => previous.filter((record) => record.id !== id));
     if (editingId === id) {
       setEditingId('');
       setEditingSaved(false);
       setEditingDiagnosisId('');
+      setEditingCell(null);
       setEntry(blankEntry());
+      setBulkCounts(Object.fromEntries(MONTHLY_DIAGNOSIS_AGE_GROUPS.map(({ key }) => [
+        key,
+        { male: '', female: '' },
+      ])));
       setErrors({});
     }
   }
 
   async function saveAll() {
-    if (savingRef.current || queuedSummaries.length === 0) return;
+    if (savingRef.current || queuedSummaries.length === 0) return { ok: false, error: 'No aggregate counts are pending.' };
     const invalid = queuedValidations.filter(({ errors: validationErrors }) =>
       Object.keys(validationErrors).length > 0
     ).length;
     if (invalid > 0) {
       setSaveError(`${invalid} pending summar${invalid === 1 ? 'y needs' : 'ies need'} correction.`);
-      return;
+      return { ok: false, error: `${invalid} pending summaries need correction.` };
     }
     savingRef.current = true;
     setSaving(true);
@@ -368,21 +675,29 @@ export default function AggregateEntry({ embedded = false }) {
       });
       if (!result.ok) {
         setSaveError(result.error);
-        return;
+        return result;
       }
-      const savedIds = new Set(result.savedRecords.map((item) => item.diagnosisId));
-      const remainingCount = queued.filter((item) => !savedIds.has(item.diagnosisId)).length;
-      setQueued((previous) => previous.filter((item) => !savedIds.has(item.diagnosisId)));
+      const savedIds = new Set(result.savedRecords.map(monthlyDiagnosisCountIdentity));
+      const remainingCount = queued.filter((item) =>
+        !savedIds.has(monthlyDiagnosisCountIdentity(item))
+      ).length;
+      updateQueued((previous) => previous.filter((item) =>
+        !savedIds.has(monthlyDiagnosisCountIdentity(item))
+      ));
       setUncertainIds(result.uncertainDiagnosisIds);
+      onUncertainChange?.(result.uncertainDiagnosisIds);
       setSuccess(`${savedIds.size} summary${savedIds.size === 1 ? '' : 'ies'} confirmed saved; ${remainingCount} counts remain pending.`);
       if (result.errors.length) {
-        setSaveError(result.errors.map(({ diagnosisId, message }) => {
+        setSaveError(result.errors.map(({ diagnosisId, department, message }) => {
           const diagnosis = diagnoses.find((item) => item.id === diagnosisId);
-          return `${diagnosis?.name || diagnosisId}: ${message}`;
+          return `${departmentLabel(department) ? `${departmentLabel(department)} · ` : ''}${diagnosis?.name || diagnosisId}: ${message}`;
         }).join(' '));
       }
+      return result;
     } catch (error) {
-      setSaveError(error.message || 'The aggregate batch could not be saved. Pending summaries were retained.');
+      const message = error.message || 'The aggregate batch could not be saved. Pending summaries were retained.';
+      setSaveError(message);
+      return { ok: false, error: message };
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -393,10 +708,19 @@ export default function AggregateEntry({ embedded = false }) {
   const discrepancy = candidateTotals && entry.count !== '' && entry.registrationBookTotal !== ''
     && /^\d+$/.test(String(entry.registrationBookTotal))
     && Number(entry.registrationBookTotal) !== candidateTotals.total;
+  const bulkDiscrepancy = bulkCandidateTotals && entry.registrationBookTotal !== ''
+    && /^\d+$/.test(String(entry.registrationBookTotal))
+    && Number(entry.registrationBookTotal) !== bulkCandidateTotals.total;
   const periodLocked = saving || queued.length > 0 || Boolean(editingId || editingSaved);
 
+  useImperativeHandle(ref, () => ({
+    editEntry: (item) => editEntry(item, item.ageGroupKey, item.sex),
+    saveAll,
+  }));
+
+  const RootTag = embedded ? 'div' : 'main';
   return (
-    <main className={`aopd-page aopd-aggregate-page${embedded ? ' is-embedded' : ''}`}>
+    <RootTag className={`aopd-page aopd-aggregate-page${embedded ? ' is-embedded' : ''}`}>
       {!embedded && (
         <header className="aopd-aggregate-page-heading">
           <div>
@@ -407,6 +731,7 @@ export default function AggregateEntry({ embedded = false }) {
         </header>
       )}
 
+      {reportingYear === undefined && (
       <section className="aopd-aggregate-period-bar" aria-label="Reporting period">
         <div className="aopd-aggregate-period-title">
           <span className="aopd-aggregate-period-icon" aria-hidden="true">
@@ -417,11 +742,25 @@ export default function AggregateEntry({ embedded = false }) {
           </div>
         </div>
         <div className="aopd-aggregate-period-selector">
+          {!embedded && (
+            <label>
+              Department
+              <select
+                value={activeDepartment}
+                onChange={(event) => changeDepartment(event.target.value)}
+                disabled={saving || Boolean(editingId || editingSaved)}
+                aria-label="Aggregate-entry department"
+              >
+                <option value="">Select department</option>
+                {DEPARTMENTS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+          )}
           <label>
             Ethiopian month
             <select
               value={month}
-              onChange={(event) => setMonth(Number(event.target.value))}
+              onChange={(event) => changeReportingPeriod(undefined, Number(event.target.value))}
               disabled={periodLocked}
               aria-label="Aggregate reporting month"
             >
@@ -438,7 +777,7 @@ export default function AggregateEntry({ embedded = false }) {
               max="9999"
               step="1"
               value={year}
-              onChange={(event) => setYear(event.target.value === '' ? '' : Number(event.target.value))}
+              onChange={(event) => changeReportingPeriod(event.target.value === '' ? '' : Number(event.target.value), undefined)}
               disabled={periodLocked}
               aria-label="Aggregate reporting year"
             />
@@ -457,6 +796,14 @@ export default function AggregateEntry({ embedded = false }) {
           </p>
         )}
       </section>
+      )}
+      {reportingYear !== undefined && isCloud && !aggregateCalendarReady && (
+        <p className="aopd-alert" role="status">
+          Ethiopian registration-book counts can be saved after
+          {' '}<code>supabase/migrations/20261115_ethiopian_reporting_calendar.sql</code> is applied.
+          Existing summaries are unchanged.
+        </p>
+      )}
 
       <div className="aopd-aggregate-workspace">
         <section className="aopd-panel aopd-aggregate-editor" aria-labelledby="aggregate-editor-heading">
@@ -468,7 +815,11 @@ export default function AggregateEntry({ embedded = false }) {
               <h3 id="aggregate-editor-heading">{editingId || editingSaved ? 'Edit aggregate count' : 'Add a count'}</h3>
             </div>
           </div>
-          <form className="aopd-aggregate-count-form" onSubmit={queueEntry}>
+          <form className={`aopd-aggregate-count-form${bulk ? ' is-bulk' : ''}`} onSubmit={bulk ? queueBulkEntry : queueEntry}>
+            {!isDepartment(activeDepartment) && (
+              <p className="aopd-error" role="status">Select a department before adding registration-book counts.</p>
+            )}
+            {errors.department && <p className="aopd-error" role="alert">{errors.department}</p>}
             <label className="aopd-aggregate-diagnosis-field">
               <span>Diagnosis</span>
               <DiagnosisAutocomplete
@@ -484,7 +835,7 @@ export default function AggregateEntry({ embedded = false }) {
               {errors.diagnosisId && <span className="aopd-error">{errors.diagnosisId}</span>}
             </label>
 
-            <label className="aopd-aggregate-age-field">
+            {!bulk && <label className="aopd-aggregate-age-field">
               Age group
               <select
                 value={entry.ageGroupKey}
@@ -496,9 +847,9 @@ export default function AggregateEntry({ embedded = false }) {
                 ))}
               </select>
               {errors.ageGroupKey && <span className="aopd-error">{errors.ageGroupKey}</span>}
-            </label>
+            </label>}
 
-            <fieldset className="aopd-aggregate-sex-field">
+            {!bulk && <fieldset className="aopd-aggregate-sex-field">
               <legend>Sex</legend>
               <div className="aopd-aggregate-sex-options">
                 {[SEX.MALE, SEX.FEMALE].map((sex) => (
@@ -517,9 +868,9 @@ export default function AggregateEntry({ embedded = false }) {
                 ))}
               </div>
               {errors.sex && <span className="aopd-error">{errors.sex}</span>}
-            </fieldset>
+            </fieldset>}
 
-            <label className="aopd-aggregate-count-field">
+            {!bulk && <label className="aopd-aggregate-count-field">
               Number of cases
               <input
                 type="number"
@@ -533,7 +884,59 @@ export default function AggregateEntry({ embedded = false }) {
                 disabled={saving || !canWriteMonthlyDiagnosisCounts}
               />
               {errors.count && <span className="aopd-error">{errors.count}</span>}
-            </label>
+            </label>}
+
+            {bulk && (
+              <div className="aopd-entry-age-count-grid">
+                {MONTHLY_DIAGNOSIS_AGE_GROUPS.map((group, index) => (
+                  <fieldset className={`aopd-entry-age-count-card age-tone-${index + 1}`} key={group.key}>
+                    <legend>{group.label}</legend>
+                    <label>
+                      Male
+                      <input
+                        type="number"
+                        min="0"
+                        max="2147483647"
+                        step="1"
+                        inputMode="numeric"
+                        value={bulkCounts[group.key].male}
+                        onChange={(event) => setBulkCounts((previous) => ({
+                          ...previous,
+                          [group.key]: { ...previous[group.key], male: event.target.value },
+                        }))}
+                        disabled={saving || !canWriteMonthlyDiagnosisCounts}
+                        aria-label={`${group.label} male count`}
+                      />
+                    </label>
+                    <label>
+                      Female
+                      <input
+                        type="number"
+                        min="0"
+                        max="2147483647"
+                        step="1"
+                        inputMode="numeric"
+                        value={bulkCounts[group.key].female}
+                        onChange={(event) => setBulkCounts((previous) => ({
+                          ...previous,
+                          [group.key]: { ...previous[group.key], female: event.target.value },
+                        }))}
+                        disabled={saving || !canWriteMonthlyDiagnosisCounts}
+                        aria-label={`${group.label} female count`}
+                      />
+                    </label>
+                    {errors[`${group.key}-Male`] && <span className="aopd-error">{errors[`${group.key}-Male`]}</span>}
+                    {errors[`${group.key}-Female`] && <span className="aopd-error">{errors[`${group.key}-Female`]}</span>}
+                  </fieldset>
+                ))}
+                {errors.counts && <span className="aopd-error">{errors.counts}</span>}
+                {errors.reportingPeriod && <span className="aopd-error">{errors.reportingPeriod}</span>}
+              </div>
+            )}
+            {bulk && <div className="aopd-entry-bulk-totals" aria-live="polite">
+              <span><strong>Male total</strong><b>{bulkTotals.male.toLocaleString()}</b></span>
+              <span><strong>Female total</strong><b>{bulkTotals.female.toLocaleString()}</b></span>
+            </div>}
 
             <details className="aopd-aggregate-optional">
               <summary>Registration-book total and notes <span>Optional</span></summary>
@@ -563,12 +966,12 @@ export default function AggregateEntry({ embedded = false }) {
               </div>
             </details>
 
-            {discrepancy && (
+            {(bulk ? bulkDiscrepancy : discrepancy) && (
               <div className="aopd-alert aopd-aggregate-discrepancy" role="alert">
                 <strong>Registration-book total differs from the calculated total.</strong>
                 <span>Book: {Number(entry.registrationBookTotal)}</span>
-                <span>Calculated: {candidateTotals.total}</span>
-                <span>Difference: {Number(entry.registrationBookTotal) - candidateTotals.total}</span>
+                <span>Calculated: {(bulk ? bulkCandidateTotals : candidateTotals).total}</span>
+                <span>Difference: {Number(entry.registrationBookTotal) - (bulk ? bulkCandidateTotals : candidateTotals).total}</span>
                 <label className="aopd-inline">
                   <input
                     type="checkbox"
@@ -585,7 +988,7 @@ export default function AggregateEntry({ embedded = false }) {
             <div className="aopd-aggregate-form-actions">
               <button className="aopd-btn" type="submit" disabled={saving || !canWriteMonthlyDiagnosisCounts}>
                 <span aria-hidden="true">{editingId || editingSaved ? '✓' : '+'}</span>
-                {editingId || editingSaved ? 'Update count' : 'Add count'}
+                {editingId || editingSaved ? 'Update count' : (bulk ? 'Add Count to Pending Queue' : 'Add count')}
               </button>
               {(editingId || editingSaved) && (
                 <button
@@ -595,7 +998,12 @@ export default function AggregateEntry({ embedded = false }) {
                     setEditingId('');
                     setEditingSaved(false);
                     setEditingDiagnosisId('');
+                    setEditingCell(null);
                     setEntry(blankEntry());
+                    setBulkCounts(Object.fromEntries(MONTHLY_DIAGNOSIS_AGE_GROUPS.map(({ key }) => [
+                      key,
+                      { male: '', female: '' },
+                    ])));
                     setErrors({});
                   }}
                   disabled={saving}
@@ -608,7 +1016,7 @@ export default function AggregateEntry({ embedded = false }) {
           </form>
         </section>
 
-        <section className="aopd-pending aopd-aggregate-list" aria-labelledby="aggregate-queued-heading">
+        {showQueue && <section className="aopd-pending aopd-aggregate-list" aria-labelledby="aggregate-queued-heading">
           <div className="aopd-aggregate-list-heading">
             <div>
               <span className="aopd-aggregate-eyebrow">Submission queue</span>
@@ -638,12 +1046,13 @@ export default function AggregateEntry({ embedded = false }) {
             <ul className="aopd-aggregate-queue">
               {queued.map((item) => {
                 const validation = queuedValidations.find((result) => result.id === item.summaryId)?.errors || {};
-                const uncertain = uncertainIds.includes(item.diagnosisId);
+                const uncertain = uncertainIds.includes(monthlyDiagnosisCountIdentity(item));
                 const ageGroup = MONTHLY_DIAGNOSIS_AGE_GROUPS.find(({ key }) => key === item.ageGroupKey);
                 return (
                   <li className="aopd-aggregate-queue-item" key={item.id}>
                     <div className="aopd-aggregate-entry-main">
                       <strong>{item.diagnosisName}</strong>
+                        <span className="aopd-aggregate-entry-department">{departmentLabel(item.department) || 'Unassigned'}</span>
                       {item.diagnosisCode && <span className="aopd-aggregate-entry-code">{item.diagnosisCode}</span>}
                     </div>
                     <div className="aopd-aggregate-entry-details">
@@ -687,9 +1096,11 @@ export default function AggregateEntry({ embedded = false }) {
               {saving ? 'Saving to cloud…' : `Save All to the Cloud${queuedSummaries.length ? ` (${queuedSummaries.length})` : ''}`}
             </button>
           </div>
-        </section>
+        </section>}
       </div>
 
-    </main>
+    </RootTag>
   );
-}
+});
+
+export default AggregateEntry;

@@ -24,6 +24,34 @@ test('inserts multiple encounters in a single batch request', async () => {
     findByIds: async () => [],
   });
 
+  test('retains the selected department in the encounter batch payload', async () => {
+    const record = { ...makeRecord('enc-emergency'), department: 'EMERGENCY' };
+    let inserted;
+    const result = await insertEncounterBatches([record], {
+      insertBatch: async (batch) => {
+        inserted = batch;
+        return batch;
+      },
+      findByIds: async () => [],
+    });
+
+    assert.equal(inserted[0].department, 'EMERGENCY');
+    assert.equal(result.savedRecords[0].department, 'EMERGENCY');
+  });
+
+  test('does not confirm a batch retry when the stored department differs', async () => {
+    const record = { ...makeRecord('enc-department-conflict'), department: 'EMERGENCY' };
+    const result = await insertEncounterBatches([record], {
+      insertBatch: async () => {
+        throw new Error('response interrupted');
+      },
+      findByIds: async () => [{ ...record, department: 'ADULT_OPD' }],
+    });
+
+    assert.equal(result.savedRecords.length, 0);
+    assert.deepEqual(result.errors.map(({ id }) => id), [record.id]);
+  });
+
   assert.equal(calls.length, 1);
   assert.equal(calls[0].length, 10);
   assert.equal(result.savedRecords.length, 10);

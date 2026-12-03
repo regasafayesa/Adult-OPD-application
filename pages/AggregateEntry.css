@@ -66,7 +66,7 @@
   color: var(--aggregate-muted); font-size: .78rem; line-height: 1.5;
 }
 .aopd-aggregate-period-selector {
-  display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(100px, .65fr); gap: .7rem;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .7rem;
 }
 .aopd-aggregate-period-selector label, .aopd-aggregate-count-form > label, .aopd-aggregate-sex-field legend, .aopd-aggregate-meta label {
   display: grid; min-width: 0; gap: .42rem;
@@ -296,6 +296,16 @@
 }
 .aopd-aggregate-entry-main strong {
   color: #263c4d; font-size: .84rem; overflow-wrap: anywhere;
+}
+.aopd-aggregate-entry-department {
+  width: fit-content;
+  border: 1px solid #d5e5f5;
+  border-radius: 999px;
+  padding: .18rem .48rem;
+  background: #f0f7ff;
+  color: #295a8a;
+  font-size: .64rem;
+  font-weight: 780;
 }
 .aopd-aggregate-entry-code {
   border-radius: 5px; padding: .16rem .38rem; background: #f0f5f2;

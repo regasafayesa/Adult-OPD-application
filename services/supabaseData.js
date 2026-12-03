@@ -31,6 +31,7 @@ export function mapEncounterRow(row, diagnoses = []) {
       age: row.age,
       sex: row.sex,
       diagnosis: row.diagnosis,
+      department: row.department || null,
       diagnosisId: diagnosis?.id || '',
       diagnosisCode: diagnosis?.code || '',
       isDemo: row.is_demo,
@@ -46,6 +47,7 @@ function encounterPayload(record) {
     age_unit: 'years',
     sex: record.sex,
     diagnosis: record.diagnosis,
+    department: record.department || null,
     is_demo: record.isDemo,
   };
 }
@@ -279,6 +281,7 @@ export async function insertEncounter(facilityId, record) {
       && existing.age === record.age
       && existing.sex === record.sex
       && existing.diagnosis === record.diagnosis
+      && (existing.department || null) === (record.department || null)
       && existing.isDemo === record.isDemo;
     if (matchesAttempt) return existing;
     throw new Error('This encounter ID already exists with different values; it was not overwritten.');
@@ -345,6 +348,7 @@ export async function updateEncounter(facilityId, record) {
       && current.age === record.age
       && current.sex === record.sex
       && current.diagnosis === record.diagnosis
+      && (current.department || null) === (record.department || null)
       && current.isDemo === record.isDemo;
     if (matchesAttempt) return current;
   }

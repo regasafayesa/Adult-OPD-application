@@ -8,6 +8,7 @@ import {
   daysInEthiopianMonth,
   currentEthiopianPeriod,
   currentEthiopianReportingPeriod,
+  currentEthiopianDate,
   ETHIOPIAN_MONTH_NAMES,
   ETHIOPIAN_REPORTING_MONTH_NAMES,
   ethiopianMonthName,
@@ -17,8 +18,12 @@ import {
 } from '../utils/ethiopianCalendar';
 import { searchFacilityEncounters } from '../services/supabaseData';
 import { MONTHLY_DIAGNOSIS_AGE_GROUPS } from '../services/monthlyDiagnosisCounts.mjs';
-import { buildDailyDiagnosisReport } from '../services/dailyDiagnosisReport.mjs';
+import {
+  buildDailyDiagnosisReport,
+  buildEthiopianDailyDiagnosisReport,
+} from '../services/dailyDiagnosisReport.mjs';
 import { createDailyDiagnosisReportPdf } from '../services/dailyDiagnosisReportPdf.mjs';
+import { PDF_DEPARTMENTS, departmentLabel } from '../services/departments.mjs';
 import PatientEntry from './PatientEntry';
 import './PatientRecords.css';
 
@@ -155,6 +160,18 @@ export default function PatientRecords() {
   const [deletingSelected, setDeletingSelected] = useState(false);
   const [reportYear, setReportYear] = useState(initialReportingPeriod.year || '');
   const [reportMonth, setReportMonth] = useState(initialReportingPeriod.month || 1);
+  const [reportDepartment, setReportDepartment] = useState('');
+  const [dailyReportDate, setDailyReportDate] = useState(() => {
+    const date = currentEthiopianDate();
+    return {
+      year: date?.year || '',
+      month: date?.month || '',
+      day: date?.day || '',
+    };
+  });
+  const [dailyReportDepartment, setDailyReportDepartment] = useState('');
+  const [dailyReportMessage, setDailyReportMessage] = useState('');
+  const [dailyReportMessageIsError, setDailyReportMessageIsError] = useState(false);
   const [reportLoading, setReportLoading] = useState(false);
   const [reportMessage, setReportMessage] = useState('');
   const [reportMessageIsError, setReportMessageIsError] = useState(false);
@@ -257,6 +274,11 @@ export default function PatientRecords() {
   }
 
   async function handleGenerateDiagnosisReport() {
+    if (!reportDepartment) {
+      setReportMessage('Select a department before generating the monthly PDF.');
+      setReportMessageIsError(true);
+      return;
+    }
     if (!isCloud || syncStatus !== 'ready') {
       setReportMessage('Connect to an authorized facility and wait for its records to finish loading before generating an official report.');
       setReportMessageIsError(true);
@@ -270,15 +292,54 @@ export default function PatientRecords() {
         records,
         diagnoses,
         reportYear,
-        reportMonth
+        reportMonth,
+        reportDepartment
       );
       const pdf = await createDailyDiagnosisReportPdf(report);
-      pdf.save(`Monthly-Diagnosis-${report.monthName}-${report.year}.pdf`);
-      setReportMessage(`Monthly diagnosis PDF downloaded for ${report.monthName} ${report.year} E.C.`);
+      pdf.save(`Monthly-Diagnosis-${report.department}-${report.monthName}-${report.year}.pdf`);
+      setReportMessage(`Monthly diagnosis PDF downloaded for ${departmentLabel(report.department)}, ${report.monthName} ${report.year} E.C.`);
       setReportMessageIsError(false);
     } catch (error) {
       setReportMessage(error.message || 'Could not generate the monthly diagnosis PDF report.');
       setReportMessageIsError(true);
+    } finally {
+      setReportLoading(false);
+    }
+  }
+
+  async function handleGenerateDailyRecordsReport() {
+    if (!dailyReportDepartment) {
+      setDailyReportMessage('Select a department before generating the daily PDF.');
+      setDailyReportMessageIsError(true);
+      return;
+    }
+    if (!dailyReportDate.year || !dailyReportDate.month || !dailyReportDate.day) {
+      setDailyReportMessage('Select a complete Ethiopian date before generating the daily PDF.');
+      setDailyReportMessageIsError(true);
+      return;
+    }
+    if (!isCloud || syncStatus !== 'ready') {
+      setDailyReportMessage('Connect to an authorized facility and wait for its records to finish loading before generating an official report.');
+      setDailyReportMessageIsError(true);
+      return;
+    }
+
+    setReportLoading(true);
+    setDailyReportMessage('');
+    try {
+      const report = buildEthiopianDailyDiagnosisReport(
+        records,
+        diagnoses,
+        dailyReportDate,
+        dailyReportDepartment
+      );
+      const pdf = await createDailyDiagnosisReportPdf(report);
+      pdf.save(`Daily-Patient-Records-${report.department}-${dailyReportDate.year}-${dailyReportDate.month}-${dailyReportDate.day}.pdf`);
+      setDailyReportMessage(`Daily patient records PDF downloaded for ${departmentLabel(report.department)} on ${report.dailyDateLabel} E.C.`);
+      setDailyReportMessageIsError(false);
+    } catch (error) {
+      setDailyReportMessage(error.message || 'Could not generate the daily patient records PDF.');
+      setDailyReportMessageIsError(true);
     } finally {
       setReportLoading(false);
     }
@@ -421,10 +482,10 @@ export default function PatientRecords() {
             <h3 id="aopd-records-report-heading">Monthly diagnosis report</h3>
             <p>
               One row per diagnosed patient, from the 21st of the previous Ethiopian month through the 20th.
-              Demo records are excluded.
+              Demo records are excluded; All Departments includes only department-classified encounters.
             </p>
           </div>
-          <div className="aopd-records-report-controls">
+          <div className="aopd-records-report-controls aopd-records-monthly-controls">
             <label>
               Ethiopian year
               <input
@@ -444,11 +505,25 @@ export default function PatientRecords() {
                 ))}
               </select>
             </label>
+            <label>
+              Department
+              <select
+                value={reportDepartment}
+                onChange={(event) => setReportDepartment(event.target.value)}
+                aria-label="Monthly diagnosis PDF department"
+                required
+              >
+                <option value="">Select department</option>
+                {PDF_DEPARTMENTS.map(({ id, label }) => (
+                  <option key={id} value={id}>{label}</option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               className="aopd-records-report-button"
               onClick={handleGenerateDiagnosisReport}
-              disabled={reportLoading || !isCloud || syncStatus !== 'ready'}
+              disabled={reportLoading || !reportDepartment || !isCloud || syncStatus !== 'ready'}
             >
               {reportLoading ? 'Generating PDF…' : 'Download PDF report'}
             </button>
@@ -462,6 +537,46 @@ export default function PatientRecords() {
           {!isCloud && (
             <p className="aopd-records-report-note" role="note">
               An authorized cloud facility is required for official patient-record reports.
+            </p>
+          )}
+        </section>
+        <section className="aopd-records-report aopd-records-daily-report" aria-labelledby="aopd-records-daily-report-heading">
+          <div className="aopd-records-report-copy">
+            <h3 id="aopd-records-daily-report-heading">Daily patient records PDF</h3>
+            <p>Choose an Ethiopian encounter date and department. All Departments combines classified encounter records without duplicates.</p>
+          </div>
+          <div className="aopd-records-report-controls aopd-records-daily-controls">
+            <EthiopianDateFilter
+              label="Encounter date (Ethiopian)"
+              value={dailyReportDate}
+              onChange={setDailyReportDate}
+            />
+            <label>
+              Department
+              <select
+                value={dailyReportDepartment}
+                onChange={(event) => setDailyReportDepartment(event.target.value)}
+                aria-label="Daily patient records PDF department"
+                required
+              >
+                <option value="">Select department</option>
+                {PDF_DEPARTMENTS.map(({ id, label }) => (
+                  <option key={id} value={id}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="aopd-records-report-button"
+              onClick={handleGenerateDailyRecordsReport}
+              disabled={reportLoading || !dailyReportDepartment || !isCloud || syncStatus !== 'ready'}
+            >
+              {reportLoading ? 'Generating PDF…' : 'Download Daily PDF'}
+            </button>
+          </div>
+          {dailyReportMessage && (
+            <p className={`aopd-records-feedback ${dailyReportMessageIsError ? 'aopd-error' : 'aopd-success'}`} role={dailyReportMessageIsError ? 'alert' : 'status'}>
+              {dailyReportMessage}
             </p>
           )}
         </section>

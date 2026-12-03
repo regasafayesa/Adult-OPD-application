@@ -107,10 +107,19 @@
 
 .aopd-records-report-controls {
   display: grid;
-  grid-template-columns: minmax(6rem, 0.6fr) minmax(9rem, 0.9fr) auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: end;
   gap: 0.6rem;
   min-width: 0;
+}
+
+.aopd-records-monthly-controls,
+.aopd-records-daily-controls {
+  grid-column: 1 / -1;
+}
+
+.aopd-records-daily-controls {
+  grid-template-columns: minmax(0, 1.6fr) minmax(10rem, 0.8fr) auto;
 }
 
 .aopd-records-report-controls > label,
@@ -723,6 +732,14 @@
 
   .aopd-records-report-controls {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .aopd-records-daily-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .aopd-records-daily-controls > .aopd-records-ethiopian-date {
+    grid-column: 1 / -1;
   }
 
   .aopd-records-report-button {

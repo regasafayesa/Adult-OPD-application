@@ -11,6 +11,7 @@ import {
   tallyMarks,
 } from './export.js';
 import { ethiopianDateToGregorianISO } from '../utils/ethiopianCalendar.js';
+import { DEPARTMENTS } from './departments.mjs';
 
 const REPORT_YEAR = 2026;
 const REPORT_MONTH = 10;
@@ -43,6 +44,60 @@ test('keeps aggregate totals separate from encounter-only statistics and accepts
   assert.equal(report.aggregate.ageGroups.months12To59.male, 3);
   assert.equal(report.aggregate.diagnoses[0].totals.female, 6);
   assert.equal(report.aggregate.diagnoses[0].totals.male, 3);
+});
+
+test('department-scoped reports include only matching encounters and aggregate counts', () => {
+  const records = DEPARTMENTS.map(({ id }, index) => ({
+    date: REPORT_DATE,
+    reportingYear: REPORT_YEAR,
+    reportingMonth: REPORT_MONTH,
+    age: 30,
+    sex: index === 1 ? 'Female' : 'Male',
+    diagnosis: 'Typhoid fever',
+    diagnosisId: 'official:esv1-1A07',
+    diagnosisCode: '1A07',
+    department: id,
+  }));
+  records.push({
+    ...records[0],
+    id: 'legacy-unclassified',
+    department: null,
+  });
+  const summaries = DEPARTMENTS.map(({ id }, index) => aggregate({
+    id: `aggregate-${id}`,
+    department: id,
+    years30To64Female: String(index + 1),
+  }));
+
+  DEPARTMENTS.forEach(({ id }, index) => {
+    const report = generateMonthlyReport(records, REPORT_YEAR, REPORT_MONTH, summaries, [], id);
+    const pdfRows = buildMonthlyIctPdfRows(report);
+
+    assert.equal(report.department, id);
+    assert.equal(report.recordCount, 1);
+    assert.equal(report.overall.total, 1);
+    assert.equal(report.aggregate.overall.total, index + 1);
+    assert.equal(report.combined.overall.total, index + 2);
+    assert.equal(pdfRows.length, 1);
+    assert.equal(pdfRows[0].totalCount, index + 2);
+    assert.equal(pdfRows[0].counts[4].female, index + 1 + (index === 1 ? 1 : 0));
+  });
+
+  const allDepartmentsReport = generateMonthlyReport(
+    records,
+    REPORT_YEAR,
+    REPORT_MONTH,
+    summaries,
+    [],
+    'ALL_DEPARTMENTS'
+  );
+  const allDepartmentsRows = buildMonthlyIctPdfRows(allDepartmentsReport);
+  assert.equal(allDepartmentsReport.recordCount, 3);
+  assert.equal(allDepartmentsReport.overall.total, 3);
+  assert.equal(allDepartmentsReport.aggregate.overall.total, 6);
+  assert.equal(allDepartmentsReport.combined.overall.total, 9);
+  assert.equal(allDepartmentsRows[0].totalCount, 9);
+  assert.equal(allDepartmentsReport.department, 'ALL_DEPARTMENTS');
 });
 
 test('merges aggregate and encounter counts into one canonical diagnosis row across all cells', () => {

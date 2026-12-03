@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { generateMonthlyReport, generateYearlyReport } from './reporting.js';
+import { generateDashboardStats, generateMonthlyReport, generateYearlyReport } from './reporting.js';
 import { emptyMonthlyDiagnosisCounts } from './monthlyDiagnosisCounts.mjs';
 import { reportingPeriodFromDate } from '../utils/dates.js';
 import { ethiopianDateToGregorianISO } from '../utils/ethiopianCalendar.js';
@@ -120,4 +120,23 @@ test('adds Ethiopian aggregate counts once and leaves Gregorian aggregate rows o
   assert.equal(yearly.months[0].total, 7);
   assert.equal(yearly.months.reduce((sum, month) => sum + month.total, 0), yearly.yearTotal.total);
   assert.equal(yearly.encounterYearTotal.total, 1);
+});
+
+test('builds daily encounter activity for the selected Ethiopian reporting window', () => {
+  const firstDay = ethiopianDateToGregorianISO({ year: 2019, month: 2, day: 21 });
+  const lastDay = ethiopianDateToGregorianISO({ year: 2019, month: 3, day: 20 });
+  const records = [
+    encounter(firstDay, { sex: 'Male' }),
+    encounter(lastDay, { age: 70, diagnosis: 'Hypertension' }),
+    encounter(ethiopianDateToGregorianISO({ year: 2019, month: 3, day: 21 })),
+  ];
+  const summary = aggregate({ reportingMonth: 3, years30To64Female: '2' });
+  const stats = generateDashboardStats(records, 2019, 3, [summary]);
+
+  assert.equal(stats.dailyActivity.length, 30);
+  assert.equal(stats.dailyActivity[0].date, firstDay);
+  assert.equal(stats.dailyActivity.at(-1).date, lastDay);
+  assert.equal(stats.dailyActivity.reduce((sum, day) => sum + day.total, 0), 2);
+  assert.deepEqual(stats.monthly.combined.overall, { male: 1, female: 3, total: 4 });
+  assert.equal(stats.yearly.months[2].total, 4);
 });

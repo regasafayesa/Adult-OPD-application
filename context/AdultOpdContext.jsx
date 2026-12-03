@@ -6,6 +6,7 @@ import { getErrorMessage, isNetworkError } from '../services/networkErrors.mjs';
 import { generateDashboardStats, generateMonthlyReport, generateYearlyReport } from '../services/reporting';
 import { currentEthiopianReportingPeriod } from '../utils/ethiopianCalendar';
 import { validateMonthlyDiagnosisCount } from '../services/monthlyDiagnosisCounts.mjs';
+import { monthlyDiagnosisCountIdentity } from '../services/departments.mjs';
 import {
   addFacilityDiagnosis,
   deleteEncounter,
@@ -164,6 +165,26 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
     return data;
   }, [facilityId]);
 
+  const refreshDashboardData = useCallback(async () => {
+    if (!remote) return;
+    setSyncStatus('loading');
+    setMonthlyDiagnosisCountsStatus('loading');
+    setSyncError('');
+    try {
+      const data = await loadFacilityData(facilityId);
+      setIsOnline(true);
+      setRecords(data.records);
+      setDiagnoses(data.diagnoses);
+      setSyncStatus('ready');
+    } catch (error) {
+      if (isNetworkError(error)) setIsOnline(false);
+      setSyncError(getErrorMessage(error, 'Could not refresh facility data.'));
+      setSyncStatus('error');
+      setMonthlyDiagnosisCountsStatus('error');
+      throw error;
+    }
+  }, [facilityId, remote]);
+
   const hasDemoRecords = records.some((record) => record.isDemo);
 
   const saveMonthlyDiagnosisCounts = useCallback(async (entries, options = {}) => {
@@ -197,7 +218,7 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       };
     }
 
-    const seenDiagnosisIds = new Set();
+    const seenDiagnosisKeys = new Set();
     const validationErrors = [];
     entries.forEach((entry) => {
       const validation = validateMonthlyDiagnosisCount(entry, {
@@ -209,13 +230,14 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
           errors: validation.errors,
         });
       }
-      if (seenDiagnosisIds.has(entry.diagnosisId)) {
+      const diagnosisKey = monthlyDiagnosisCountIdentity(entry);
+      if (seenDiagnosisKeys.has(diagnosisKey)) {
         validationErrors.push({
           diagnosis: entry.diagnosisName || entry.diagnosisId,
-          errors: { diagnosisId: 'This diagnosis is duplicated in the pending batch.' },
+          errors: { diagnosisId: 'This diagnosis is duplicated for the selected department in the pending batch.' },
         });
       }
-      seenDiagnosisIds.add(entry.diagnosisId);
+      seenDiagnosisKeys.add(diagnosisKey);
     });
     if (validationErrors.length > 0) {
       return {
@@ -260,11 +282,13 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
           result.savedRecords.forEach((saved) => {
             const index = next.findIndex((item) =>
               item.facilityId === saved.facilityId
-              && (item.reportingCalendar === 'gregorian' ? 'gregorian' : 'ethiopian')
-                === (saved.reportingCalendar === 'gregorian' ? 'gregorian' : 'ethiopian')
-              && item.reportingYear === saved.reportingYear
-              && item.reportingMonth === saved.reportingMonth
-              && item.diagnosisId === saved.diagnosisId
+              && (item.id === saved.id || (
+                (item.reportingCalendar === 'gregorian' ? 'gregorian' : 'ethiopian')
+                  === (saved.reportingCalendar === 'gregorian' ? 'gregorian' : 'ethiopian')
+                && item.reportingYear === saved.reportingYear
+                && item.reportingMonth === saved.reportingMonth
+                && monthlyDiagnosisCountIdentity(item) === monthlyDiagnosisCountIdentity(saved)
+              ))
             );
             if (index < 0) next.push(saved);
             else next[index] = saved;
@@ -723,6 +747,7 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       syncStatus,
       syncError,
       isOnline,
+      refreshDashboardData,
       addRecord,
       addRecords,
       saveMonthlyDiagnosisCounts,
@@ -738,7 +763,7 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       clearDemoData,
       clearAllRecords,
       clearMonthlyDiagnosisCounts,
-      generateMonthlyReport: (year, month) => generateMonthlyReport(records, year, month, monthlyDiagnosisCounts, diagnoses),
+      generateMonthlyReport: (year, month, department) => generateMonthlyReport(records, year, month, monthlyDiagnosisCounts, diagnoses, department),
       generateYearlyReport: (year) => generateYearlyReport(records, year, monthlyDiagnosisCounts, diagnoses),
       generateDashboardStats: (year, month) => generateDashboardStats(records, year, month, monthlyDiagnosisCounts, diagnoses),
     }),
@@ -762,6 +787,7 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       syncStatus,
       syncError,
       isOnline,
+      refreshDashboardData,
       addRecord,
       addRecords,
       saveMonthlyDiagnosisCounts,

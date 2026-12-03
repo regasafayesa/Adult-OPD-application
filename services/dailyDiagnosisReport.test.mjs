@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ethiopianDateToGregorianISO } from '../utils/ethiopianCalendar.js';
 import { createDiagnosisColorMap } from './diagnosisColors.mjs';
-import { buildDailyDiagnosisReport } from './dailyDiagnosisReport.mjs';
+import {
+  buildDailyDiagnosisReport,
+  buildEthiopianDailyDiagnosisReport,
+} from './dailyDiagnosisReport.mjs';
 import { createDailyDiagnosisReportPdf } from './dailyDiagnosisReportPdf.mjs';
+import { DEPARTMENTS } from './departments.mjs';
 
 function pdfRgbOperator(color, precision = 3) {
   return `${color.map((channel) => Number((channel / 255).toFixed(precision))).join(' ')} rg`;
@@ -89,6 +93,81 @@ test('Tikimt reporting period includes Meskerem 21 through Tikimt 20 only', () =
   assert.equal(report.monthName, 'Tikimt');
 });
 
+test('monthly patient PDFs filter each department and all classified departments', () => {
+  const records = DEPARTMENTS.map(({ id }, index) => ({
+    ...encounter(`department-${id}`, 2019, 2, 5, 'official:amoebiasis', 'Amoebiasis', 25 + index, 'Female'),
+    department: id,
+  }));
+  records.push({
+    ...encounter('unclassified', 2019, 2, 5, 'official:amoebiasis', 'Amoebiasis', 40, 'Male'),
+    department: null,
+  });
+
+  DEPARTMENTS.forEach(({ id }) => {
+    const report = buildDailyDiagnosisReport(records, diagnoses, 2019, 2, id);
+    assert.equal(report.department, id);
+    assert.deepEqual(report.records.map(({ number }) => number), [1]);
+    assert.equal(report.records[0].age, 25 + DEPARTMENTS.findIndex((item) => item.id === id));
+  });
+
+  const allDepartmentsReport = buildDailyDiagnosisReport(
+    records,
+    diagnoses,
+    2019,
+    2,
+    'ALL_DEPARTMENTS'
+  );
+  assert.equal(allDepartmentsReport.records.length, 3);
+  assert.deepEqual(allDepartmentsReport.records.map(({ number }) => number), [1, 2, 3]);
+});
+
+test('daily patient PDFs match the exact Ethiopian date and selected department', () => {
+  const records = DEPARTMENTS.map(({ id }, index) => ({
+    ...encounter(`daily-${id}`, 2019, 2, 5, 'official:amoebiasis', 'Amoebiasis', 25 + index, 'Female'),
+    department: id,
+  }));
+  records.push(
+    {
+      ...encounter('same-month-other-day', 2019, 2, 6, 'official:amoebiasis', 'Amoebiasis', 40, 'Male'),
+      department: 'ADULT_OPD',
+    },
+    {
+      ...encounter('unclassified-daily', 2019, 2, 5, 'official:amoebiasis', 'Amoebiasis', 41, 'Male'),
+      department: null,
+    },
+    {
+      ...records[0],
+    }
+  );
+
+  DEPARTMENTS.forEach(({ id }, index) => {
+    const report = buildEthiopianDailyDiagnosisReport(
+      records,
+      diagnoses,
+      { year: 2019, month: 2, day: 5 },
+      id
+    );
+    assert.equal(report.department, id);
+    assert.equal(report.dailyDateLabel, '05 Tikimt 2019');
+    assert.deepEqual(report.records.map(({ age }) => age), [25 + index]);
+  });
+
+  const allDepartmentsReport = buildEthiopianDailyDiagnosisReport(
+    records,
+    diagnoses,
+    { year: 2019, month: 2, day: 5 },
+    'ALL_DEPARTMENTS'
+  );
+  assert.equal(allDepartmentsReport.records.length, 3);
+  assert.deepEqual(allDepartmentsReport.records.map(({ number }) => number), [1, 2, 3]);
+  assert.throws(() => buildEthiopianDailyDiagnosisReport(
+    records,
+    diagnoses,
+    { year: 2019, month: 2, day: 31 },
+    'ALL_DEPARTMENTS'
+  ), /valid Ethiopian encounter date/);
+});
+
 test('uses the patient-record diagnosis name and does not create catalog-only or empty rows', () => {
   const record = encounter(
     'renamed',
@@ -140,6 +219,25 @@ test('generates a paginated A4 PDF with patient columns, repeated headings, and 
     pdf.internal.getNumberOfPages()
   );
   assert.ok(pdf.internal.pageSize.getWidth() > pdf.internal.pageSize.getHeight());
+});
+
+test('prints the selected department and date in the daily PDF heading', async () => {
+  const record = {
+    ...encounter('adult', 2019, 2, 5, 'official:amoebiasis', 'Amoebiasis', 30, 'Female'),
+    department: 'ADULT_OPD',
+  };
+  const report = buildEthiopianDailyDiagnosisReport(
+    [record],
+    diagnoses,
+    { year: 2019, month: 2, day: 5 },
+    'ALL_DEPARTMENTS'
+  );
+  const pdf = await createDailyDiagnosisReportPdf(report);
+  const output = Buffer.from(pdf.output('arraybuffer')).toString('latin1');
+
+  assert.ok(output.includes('DAILY PATIENT RECORDS REPORT'));
+  assert.ok(output.includes('ALL DEPARTMENTS'));
+  assert.ok(output.includes('05 Tikimt 2019'));
 });
 
 test('separates diagnosis groups with a subtle top border', async () => {
