@@ -10,6 +10,7 @@ import {
   getEthiopianReportingPeriodBounds,
   getEthiopianReportingYearBounds,
   isEthiopianLeapYear,
+  MIN_ETHIOPIAN_REPORTING_YEAR,
   matchesEthiopianEncounterDate,
   matchesEthiopianReportingPeriod,
 } from './ethiopianCalendar.js';
@@ -81,6 +82,13 @@ test('computes inclusive reporting-period and reporting-year boundaries', () => 
     month: 12,
     day: 21,
   }));
+});
+
+test('rejects Ethiopian reporting year 1 because its preceding reporting month has no valid year', () => {
+  assert.equal(MIN_ETHIOPIAN_REPORTING_YEAR, 2);
+  assert.equal(getEthiopianReportingPeriodBounds({ year: 1, month: 1 }), null);
+  assert.equal(getEthiopianReportingPeriodBounds({ year: 1, month: 2 }), null);
+  assert.equal(getEthiopianReportingYearBounds(1), null);
 });
 
 test('supports five- and six-day Pagume and leap-year validation', () => {

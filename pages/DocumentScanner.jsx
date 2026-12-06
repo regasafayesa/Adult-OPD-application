@@ -1,4 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  BadgeCheck,
+  CalendarDays,
+  ClipboardList,
+  Pencil,
+  Plus,
+  ScanLine,
+  Stethoscope,
+  Trash2,
+} from 'lucide-react';
 import DiagnosisAutocomplete from '../components/common/DiagnosisAutocomplete';
 import { SEX } from '../constants';
 import { useAdultOpd } from '../context/AdultOpdContext';
@@ -9,6 +20,18 @@ import {
   MONTHLY_DIAGNOSIS_COUNT_FIELDS,
   validateMonthlyDiagnosisCount,
 } from '../services/monthlyDiagnosisCounts.mjs';
+import {
+  monthlyDiagnosisCountIdentity,
+  DEPARTMENTS,
+  isDepartment,
+} from '../services/departments.mjs';
+import {
+  createScannerMonthlySummary,
+  pendingScannerMonthlyRows,
+  recognizedScannerDepartment,
+  reconcileScannerMonthlyImport,
+  scannerMonthlyImportError,
+} from '../services/scannerMonthlySummaries.mjs';
 import {
   createDocumentImport,
   deleteDocumentImportHistory,
@@ -45,6 +68,8 @@ const EMPTY_EXTRACTION = {
   encounters: [],
   summaries: [],
   notes: [],
+  importedSummaryRowIds: [],
+  importErrors: [],
 };
 
 function normalizeName(value) {
@@ -91,7 +116,7 @@ function EthiopianEncounterDateEditor({ value, onSave, onCancel }) {
   }
 
   return (
-    <div className="aopd-scanner-ethiopian-date-editor">
+    <div className="aopd-scanner-ethiopian-date-editor" role="dialog" aria-label="Edit Ethiopian date">
       <label>
         Year
         <input
@@ -170,7 +195,7 @@ function recognizedExtraction(extraction, diagnoses, documentType, { assignToday
           ? ''
           : String(summary.registrationBookTotal),
         discrepancyConfirmed: false,
-        id: createId('aggregate'),
+        id: summary.id || createId('aggregate'),
       };
     }),
   };
@@ -182,7 +207,8 @@ function fileSizeLabel(size) {
     : `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function statusLabel(status) {
+function statusLabel(status, importedEntries = 0) {
+  if (status === 'awaiting_review' && importedEntries > 0) return 'Partial import — retry remaining';
   return ({
     uploaded: 'Uploaded',
     processing: 'Processing',
@@ -213,42 +239,23 @@ function isSameEncounter(left, right) {
     && normalizeName(left.diagnosis) === normalizeName(right.diagnosis);
 }
 
-function newMonthlySummary(row, year, month, diagnoses) {
-  const diagnosis = diagnoses.find((item) => item.id === row.diagnosisId);
-  return {
-    ...emptyMonthlyDiagnosisCounts(),
-    ...Object.fromEntries(MONTHLY_DIAGNOSIS_COUNT_FIELDS.map((field) => [
-      field,
-      row[field],
-    ])),
-    id: row.id,
-    facilityId: '',
-    reportingYear: Number(year),
-    reportingMonth: Number(month),
-    reportingCalendar: 'ethiopian',
-    diagnosisId: row.diagnosisId,
-    diagnosisName: diagnosis?.name || row.diagnosis,
-    diagnosisCode: diagnosis?.code || '',
-    diagnosisSource: row.diagnosisId.startsWith('official:') ? 'official' : 'facility',
-    registrationBookTotal: row.registrationBookTotal,
-    discrepancyConfirmed: Boolean(row.discrepancyConfirmed),
-    notes: '',
-  };
-}
-
-function summaryStatus(row, year, month, diagnoses, existing, allRows) {
-  const candidate = newMonthlySummary(row, year, month, diagnoses);
+function summaryStatus(row, year, month, diagnoses, existing, allRows, department, alreadyImported) {
+  const candidate = createScannerMonthlySummary(row, year, month, diagnoses, department);
   const validation = validateMonthlyDiagnosisCount(candidate, { diagnoses });
   const errors = { ...validation.errors };
-  if (existing.some((item) =>
+  if (!alreadyImported && existing.some((item) =>
     item.reportingCalendar !== 'gregorian'
     && Number(item.reportingYear) === Number(year)
     && Number(item.reportingMonth) === Number(month)
-    && item.diagnosisId === row.diagnosisId
+    && monthlyDiagnosisCountIdentity(item) === monthlyDiagnosisCountIdentity(candidate)
   )) {
     errors.conflict = 'A saved summary already exists for this diagnosis and reporting month. Reconcile it in Patient Entry under Registration-book counts before importing this sheet.';
   }
-  if (allRows.some((item) => item.id !== row.id && item.diagnosisId && item.diagnosisId === row.diagnosisId)) {
+  if (allRows.some((item) => item.id !== row.id && item.diagnosisId
+      && monthlyDiagnosisCountIdentity({
+        diagnosisId: item.diagnosisId,
+        department: department || item.department,
+      }) === monthlyDiagnosisCountIdentity(candidate))) {
     errors.duplicate = 'The document contains this diagnosis more than once. Resolve the duplicate rows before importing.';
   }
   const totals = calculateMonthlyDiagnosisTotals(candidate);
@@ -268,8 +275,7 @@ export default function DocumentScanner() {
   } = useAdultOpd();
   const [documentType, setDocumentType] = useState('individual');
   const [file, setFile] = useState(null);
-  const [fileUrl, setFileUrl] = useState('');
-  const [previewPage, setPreviewPage] = useState(1);
+  const [department, setDepartment] = useState('');
   const [extraction, setExtraction] = useState(null);
   const [importId, setImportId] = useState('');
   const [period, setPeriod] = useState({ month: '', year: '' });
@@ -285,17 +291,6 @@ export default function DocumentScanner() {
   const [editingDateId, setEditingDateId] = useState('');
   const [deletingHistoryId, setDeletingHistoryId] = useState('');
   const [dragging, setDragging] = useState(false);
-  const [zoom, setZoom] = useState(1);
-
-  useEffect(() => {
-    if (!file) {
-      setFileUrl('');
-      return undefined;
-    }
-    const url = URL.createObjectURL(file);
-    setFileUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
 
   useEffect(() => {
     if (!isCloud || !facilityId) {
@@ -326,11 +321,6 @@ export default function DocumentScanner() {
   const extractedRows = documentType === 'individual'
     ? extraction?.encounters || []
     : extraction?.summaries || [];
-  const maxSourcePage = Math.max(
-    1,
-    ...extractedRows.map((row) => Number(row.page) || 1)
-  );
-
   const encounterReview = useMemo(() => {
     if (documentType !== 'individual' || !extraction) return [];
     return extraction.encounters.map((row, index) => {
@@ -344,15 +334,31 @@ export default function DocumentScanner() {
 
   const summaryReview = useMemo(() => {
     if (documentType !== 'monthly_tally' || !extraction) return [];
-    return extraction.summaries.map((row) => ({
-      id: row.id,
-      ...summaryStatus(row, period.year, period.month, diagnoses, monthlyDiagnosisCounts, extraction.summaries),
-    }));
-  }, [diagnoses, documentType, extraction, monthlyDiagnosisCounts, period]);
+    return extraction.summaries.map((row) => {
+      const alreadyImported = (extraction.importedSummaryRowIds || []).includes(row.id);
+      return {
+        id: row.id,
+        alreadyImported,
+        importError: scannerMonthlyImportError(extraction, row.id),
+        ...summaryStatus(
+          row,
+          period.year,
+          period.month,
+          diagnoses,
+          monthlyDiagnosisCounts,
+          extraction.summaries,
+          department,
+          alreadyImported
+        ),
+      };
+    });
+  }, [department, diagnoses, documentType, extraction, monthlyDiagnosisCounts, period]);
 
   const invalidEncounterCount = encounterReview.filter((item) => Object.keys(item.errors).length).length;
   const potentialDuplicateCount = encounterReview.filter((item) => item.duplicate).length;
-  const invalidSummaryCount = summaryReview.filter((item) => Object.keys(item.errors).length).length;
+  const invalidSummaryCount = summaryReview.filter((item) =>
+    !item.alreadyImported && Object.keys(item.errors).length
+  ).length;
   const selectedSummaryCounts = extraction?.summaries || [];
   const aggregateTotals = selectedSummaryCounts.reduce((result, row) => {
     const totals = calculateMonthlyDiagnosisTotals(row);
@@ -371,6 +377,7 @@ export default function DocumentScanner() {
     setEditingDateId('');
     if (!nextFile) {
       setFile(null);
+      setDepartment('');
       setExtraction(null);
       setImportId('');
       setProgress(0);
@@ -385,8 +392,6 @@ export default function DocumentScanner() {
       return;
     }
     setFile(nextFile);
-    setPreviewPage(1);
-    setZoom(1);
     setExtraction(null);
     setImportId('');
     setReviewConfirmed(false);
@@ -473,9 +478,15 @@ export default function DocumentScanner() {
         assignToday: true,
         now: scanStartedAt,
       });
+      const selectedDepartment = recognizedScannerDepartment(normalized);
+      const reviewableExtraction = {
+        ...normalized,
+        department: selectedDepartment || department,
+      };
       const reportingMonth = normalized.reportingMonth || null;
       const reportingYear = normalized.reportingYear || null;
-      setExtraction(normalized);
+      setExtraction(reviewableExtraction);
+      setDepartment(selectedDepartment || department);
       setPeriod({
         month: reportingMonth ? String(reportingMonth) : '',
         year: reportingYear ? String(reportingYear) : '',
@@ -484,7 +495,7 @@ export default function DocumentScanner() {
       setDuplicateConfirmed(false);
       await updateDocumentImport(facilityId, createdImportId, {
         status: 'awaiting_review',
-        extraction_result: normalized,
+        extraction_result: reviewableExtraction,
         reporting_month: reportingMonth,
         reporting_year: reportingYear,
         recognized_entries: documentType === 'individual'
@@ -530,6 +541,8 @@ export default function DocumentScanner() {
   async function cancelImport() {
     if (!importId) {
       setExtraction(null);
+      setFile(null);
+      setDepartment('');
       setEditingAgeId('');
       setEditingDateId('');
       setMessage('Review cancelled.');
@@ -542,6 +555,8 @@ export default function DocumentScanner() {
         extraction_result: null,
       });
       setExtraction(null);
+      setFile(null);
+      setDepartment('');
       setEditingAgeId('');
       setEditingDateId('');
       setImportId('');
@@ -563,6 +578,8 @@ export default function DocumentScanner() {
       reporting_year: period.year ? Number(period.year) : null,
     });
     setExtraction(null);
+    setFile(null);
+    setDepartment('');
     setEditingAgeId('');
     setEditingDateId('');
     setMessage(`Import complete: ${importedEntries} ${documentType === 'individual' ? 'encounter(s)' : 'diagnosis summary row(s)'} confirmed saved.`);
@@ -614,16 +631,41 @@ export default function DocumentScanner() {
     if (invalidSummaryCount || !reviewConfirmed) return;
     setProcessing(true);
     try {
-      const summaries = extraction.summaries.map((row) =>
-        newMonthlySummary(row, period.year, period.month, activeDiagnoses)
+      const pendingRows = pendingScannerMonthlyRows(extraction);
+      const summaries = pendingRows.map((row) =>
+        createScannerMonthlySummary(row, period.year, period.month, activeDiagnoses, department)
       );
-      const result = await saveMonthlyDiagnosisCounts(summaries);
-      if (!result.ok) throw new Error(result.error);
-      if (result.errors.length > 0 || result.savedRecords.length !== summaries.length) {
-        setError('The cloud did not confirm every summary. Review Patient Entry under Registration-book counts and import history before retrying.');
+      if (summaries.length === 0) {
+        await markImported((extraction.importedSummaryRowIds || []).length);
         return;
       }
-      await markImported(result.savedRecords.length);
+      const result = await saveMonthlyDiagnosisCounts(summaries);
+      if (!result.ok) throw new Error(result.error);
+      const updatedExtraction = reconcileScannerMonthlyImport(extraction, summaries, result);
+      setExtraction(updatedExtraction);
+      const importedEntries = updatedExtraction.importedSummaryRowIds.length;
+      if (pendingScannerMonthlyRows(updatedExtraction).length > 0) {
+        try {
+          await updateDocumentImport(facilityId, importId, {
+            status: 'awaiting_review',
+            imported_entries: importedEntries,
+            recognized_entries: extraction.summaries.length,
+            extraction_result: updatedExtraction,
+            reporting_month: period.month ? Number(period.month) : null,
+            reporting_year: period.year ? Number(period.year) : null,
+          });
+        } catch (historyError) {
+          throw new Error(
+            `${result.savedRecords.length} summary row(s) were confirmed saved, but import progress could not be recorded: ${historyError.message}. Do not refresh until import history is updated.`
+          );
+        }
+        await refreshHistory();
+        setError(
+          `${result.savedRecords.length} of ${summaries.length} pending summary row(s) were confirmed saved. Saved rows are marked and will not be retried; correct or retry the remaining rows.`
+        );
+        return;
+      }
+      await markImported(importedEntries);
     } catch (importError) {
       setError(importError.message || 'The summaries could not be imported.');
     } finally {
@@ -634,7 +676,17 @@ export default function DocumentScanner() {
   function resumeDraft(row) {
     if (!row.extraction_result) return;
     setDocumentType(row.document_type);
-    setExtraction(recognizedExtraction(row.extraction_result, activeDiagnoses, row.document_type));
+    const restoredExtraction = recognizedExtraction(
+      row.extraction_result,
+      activeDiagnoses,
+      row.document_type
+    );
+    setExtraction(restoredExtraction);
+    setDepartment(
+      isDepartment(restoredExtraction.department)
+        ? restoredExtraction.department
+        : recognizedScannerDepartment(restoredExtraction)
+    );
     setImportId(row.id);
     setPeriod({
       month: row.reporting_month ? String(row.reporting_month) : '',
@@ -650,10 +702,52 @@ export default function DocumentScanner() {
   }
 
   const canEdit = role === 'owner' || role === 'admin' || role === 'data_entry';
-  const isPdf = file?.name.toLowerCase().endsWith('.pdf');
   const isValidPeriod = Number.isInteger(Number(period.year))
-    && Number(period.year) >= 1 && Number(period.year) <= 9999
+    && Number(period.year) >= 2 && Number(period.year) <= 9999
     && Number.isInteger(Number(period.month)) && Number(period.month) >= 1 && Number(period.month) <= 12;
+  const recognizedRecordCount = extractedRows.length;
+  const recognizedDiagnosisCount = documentType === 'individual'
+    ? new Set((extraction?.encounters || []).map((row) => row.diagnosisId || row.diagnosis).filter(Boolean)).size
+    : (extraction?.summaries || []).length;
+  const reviewIssueCount = documentType === 'individual'
+    ? invalidEncounterCount + potentialDuplicateCount
+    : invalidSummaryCount;
+  const encounterPeriods = [...new Set((extraction?.encounters || [])
+    .map((row) => getEthiopianDateParts(row.date || todayEncounterDateISO()))
+    .filter(Boolean)
+    .map(({ month, year }) => `${month}/${year}`))];
+  const reportingPeriodLabel = documentType === 'individual'
+    ? encounterPeriods.length === 1
+      ? `${ETHIOPIAN_REPORTING_MONTH_NAMES[Number(encounterPeriods[0].split('/')[0]) - 1]} ${encounterPeriods[0].split('/')[1]} E.C.`
+      : encounterPeriods.length > 1 ? `${encounterPeriods.length} months` : 'Not detected'
+    : period.month && period.year
+      ? `${ETHIOPIAN_REPORTING_MONTH_NAMES[Number(period.month) - 1]} ${period.year} E.C.`
+      : 'Not detected';
+
+  function addExtractionRow() {
+    if (documentType === 'individual') {
+      setExtraction((previous) => ({
+        ...previous,
+        encounters: appendExtractedEncounter(previous.encounters, {
+          recordId: createId('enc'),
+          diagnosis: '', diagnosisId: '', age: '', sex: '',
+          confidence: 0, issues: ['Manually added; verify against the document.'], page: null,
+        }),
+      }));
+      return;
+    }
+
+    setExtraction((previous) => ({
+      ...previous,
+      summaries: [...previous.summaries, {
+        ...emptyMonthlyDiagnosisCounts(),
+        ...Object.fromEntries(MONTHLY_DIAGNOSIS_COUNT_FIELDS.map((field) => [field, ''])),
+        diagnosis: '', diagnosisId: '', registrationBookTotal: '',
+        discrepancyConfirmed: false, confidence: 0,
+        issues: ['Manually added; verify against the document.'], page: null, id: createId('aggregate'),
+      }],
+    }));
+  }
 
   return (
     <main className="aopd-page aopd-document-scanner">
@@ -662,7 +756,7 @@ export default function DocumentScanner() {
           <h2>AI Document Scanner</h2>
           <p className="aopd-lede">Upload an OPD document, review the extracted information, then explicitly import verified entries.</p>
         </div>
-        <span className="aopd-scanner-icon" aria-hidden="true">▤</span>
+        <span className="aopd-scanner-icon" aria-hidden="true"><ScanLine size={30} /></span>
       </header>
 
       {(!isCloud || !facilityId || !canEdit) && (
@@ -671,7 +765,21 @@ export default function DocumentScanner() {
         </p>
       )}
 
+      {!extraction && (
       <section className="aopd-scanner-setup" aria-label="Document type and upload">
+        {!extraction && (
+          <label className="aopd-scanner-department">
+            <span>Department</span>
+            <select
+              value={department}
+              onChange={(event) => setDepartment(event.target.value)}
+              disabled={processing}
+            >
+              <option value="">Select department</option>
+              {DEPARTMENTS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+        )}
         <fieldset className="aopd-document-types" disabled={processing || Boolean(extraction)}>
           <legend>Select document type</legend>
           <label>
@@ -759,6 +867,7 @@ export default function DocumentScanner() {
           )}
         </div>
       </section>
+      )}
 
       {error && <p className="aopd-error" role="alert">{error}</p>}
       {message && <p className="aopd-success" role="status">{message}</p>}
@@ -767,172 +876,170 @@ export default function DocumentScanner() {
         <section className="aopd-scanner-review" aria-labelledby="aopd-scanner-review-title">
           <div className="aopd-scanner-section-heading">
             <div>
-              <h3 id="aopd-scanner-review-title">Review extraction</h3>
+              <span className="aopd-scanner-eyebrow">DOCUMENT REVIEW</span>
+              <h3 id="aopd-scanner-review-title">Review Extraction</h3>
               <p>Uncertain fields require correction. No data is imported until you confirm.</p>
             </div>
-            <button type="button" className="aopd-btn secondary" onClick={cancelImport} disabled={processing}>
-              Cancel Import
-            </button>
+            <div className="aopd-scanner-review-controls">
+              <button type="button" className="aopd-btn secondary" onClick={cancelImport} disabled={processing}>
+                Cancel Import
+              </button>
+              <button type="button" className="aopd-btn" onClick={addExtractionRow} disabled={processing}>
+                <Plus size={16} aria-hidden="true" />
+                Add Row
+              </button>
+            </div>
+          </div>
+
+          <div className="aopd-scanner-summary-cards" aria-label="Extraction summary">
+            <article className="aopd-scanner-summary-card">
+              <span className="aopd-summary-card-icon" aria-hidden="true"><ClipboardList size={20} /></span>
+              <div><small>Recognized records</small><strong>{recognizedRecordCount}</strong></div>
+            </article>
+            <article className="aopd-scanner-summary-card">
+              <span className="aopd-summary-card-icon" aria-hidden="true"><Stethoscope size={20} /></span>
+              <div><small>Diagnoses</small><strong>{recognizedDiagnosisCount}</strong></div>
+            </article>
+            <article className="aopd-scanner-summary-card">
+              <span className="aopd-summary-card-icon" aria-hidden="true"><CalendarDays size={20} /></span>
+              <div><small>Reporting period</small><strong>{reportingPeriodLabel}</strong></div>
+            </article>
+            <article className={`aopd-scanner-summary-card${reviewIssueCount ? ' is-attention' : ''}`}>
+              <span className="aopd-summary-card-icon" aria-hidden="true">
+                {reviewIssueCount ? <AlertCircle size={20} /> : <BadgeCheck size={20} />}
+              </span>
+              <div><small>Review status</small><strong>{reviewIssueCount ? `${reviewIssueCount} need correction` : 'Ready to verify'}</strong></div>
+            </article>
           </div>
 
           <div className="aopd-document-review-grid">
-            <section className="aopd-document-preview" aria-label="Original document preview">
-              <div className="aopd-document-preview-toolbar">
-                <strong>Original document</strong>
-                <div>
-                  {!isPdf && (
-                    <>
-                      <button type="button" aria-label="Zoom out" onClick={() => setZoom((value) => Math.max(0.5, value - 0.1))}>−</button>
-                      <span>{Math.round(zoom * 100)}%</span>
-                      <button type="button" aria-label="Zoom in" onClick={() => setZoom((value) => Math.min(2, value + 0.1))}>+</button>
-                    </>
-                  )}
-                  {isPdf && (
-                    <>
-                      <button
-                        type="button"
-                        aria-label="Previous source page"
-                        onClick={() => setPreviewPage((page) => Math.max(1, page - 1))}
-                        disabled={previewPage <= 1}
-                      >‹</button>
-                      <span>Page {previewPage}{maxSourcePage > 1 ? ` / at least ${maxSourcePage}` : ''}</span>
-                      <button
-                        type="button"
-                        aria-label="Next source page"
-                        onClick={() => setPreviewPage((page) => page + 1)}
-                      >›</button>
-                    </>
-                  )}
-                </div>
-              </div>
-              {fileUrl ? (
-                isPdf
-                  ? <iframe title="Uploaded document PDF preview" src={`${fileUrl}#page=${previewPage}`} />
-                  : <div className="aopd-document-image-wrap"><img src={fileUrl} alt="Uploaded OPD document preview" style={{ transform: `scale(${zoom})` }} /></div>
-              ) : (
-                <div className="aopd-document-no-preview">
-                  The original document is not retained. Reopen this draft with its original file to view it again.
-                </div>
-              )}
-              {file && <small>{file.name} · {fileSizeLabel(file.size)}</small>}
-            </section>
-
             <section className="aopd-document-extracted" aria-label="Extracted information">
               {documentType === 'individual' ? (
                 <>
                   <div className="aopd-scanner-section-heading">
-                    <h4>Individual encounters ({extraction.encounters.length})</h4>
-                    <button
-                      type="button"
-                      className="aopd-btn secondary"
-                      onClick={() => setExtraction((previous) => ({
-                        ...previous,
-                        encounters: appendExtractedEncounter(previous.encounters, {
-                          recordId: createId('enc'),
-                          diagnosis: '', diagnosisId: '', age: '', sex: '',
-                          confidence: 0, issues: ['Manually added; verify against the document.'], page: null,
-                        }),
-                      }))}
-                    >
-                      Add row
-                    </button>
+                    <div>
+                      <h4>Individual encounters</h4>
+                      <p>Edit each field and resolve any highlighted items before importing.</p>
+                    </div>
                   </div>
-                  <div className="aopd-document-table-wrap">
-                    <table className="aopd-document-table">
-                      <thead><tr><th>Encounter date (Ethiopian)</th><th>Diagnosis</th><th>Age</th><th>Sex</th><th>Confidence / review</th><th /></tr></thead>
+                  <div className="aopd-document-table-wrap aopd-encounter-table-wrap">
+                    <table className="aopd-document-table aopd-encounter-table">
+                      <thead><tr><th>Ethiopian Date</th><th>Diagnosis</th><th>Code</th><th>Age</th><th>Sex</th><th>Confidence</th><th>Actions</th></tr></thead>
                       <tbody>
                         {extraction.encounters.map((row, index) => {
                           const review = encounterReview[index];
                           const encounterDate = row.date || todayEncounterDateISO();
+                          const selectedDiagnosis = activeDiagnoses.find((diagnosis) => diagnosis.id === row.diagnosisId);
+                          const isEditingRow = editingAgeId === row.recordId || editingDateId === row.recordId;
                           return (
-                            <tr key={`encounter-${index}`} className={Object.keys(review.errors).length ? 'has-review-error' : ''}>
-                              <td>
-                                <time dateTime={encounterDate}>
-                                  {formatEthiopianDate(encounterDate)}
-                                </time>
-                                {editingDateId === row.recordId ? (
-                                  <EthiopianEncounterDateEditor
-                                    key={`${row.recordId}-${encounterDate}`}
-                                    value={encounterDate}
-                                    onSave={(date) => {
-                                      updateEncounter(index, 'date', date);
-                                      setEditingDateId('');
-                                    }}
-                                    onCancel={() => setEditingDateId('')}
-                                  />
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className="aopd-btn secondary aopd-scanner-edit-date"
-                                    aria-label={`Edit encounter ${index + 1} date`}
-                                    onClick={() => setEditingDateId(row.recordId)}
-                                    disabled={processing || records.some((record) => record.id === row.recordId)}
-                                  >
-                                    Edit date
-                                  </button>
-                                )}
+                            <tr key={`encounter-${index}`} className={isEditingRow ? 'is-being-edited' : ''}>
+                              <td data-label="Ethiopian Date" className={review.errors.date ? 'has-uncertain-field' : ''}>
+                                <div className="aopd-encounter-date-cell">
+                                  <time dateTime={encounterDate}>
+                                    {formatEthiopianDate(encounterDate)}
+                                  </time>
+                                  {editingDateId === row.recordId ? (
+                                    <EthiopianEncounterDateEditor
+                                      key={`${row.recordId}-${encounterDate}`}
+                                      value={encounterDate}
+                                      onSave={(date) => {
+                                        updateEncounter(index, 'date', date);
+                                        setEditingDateId('');
+                                      }}
+                                      onCancel={() => setEditingDateId('')}
+                                    />
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="aopd-scanner-edit-date"
+                                      aria-label={`Edit encounter ${index + 1} date`}
+                                      onClick={() => setEditingDateId(row.recordId)}
+                                      disabled={processing || records.some((record) => record.id === row.recordId)}
+                                    >
+                                      <CalendarDays size={14} aria-hidden="true" />
+                                      Edit date
+                                    </button>
+                                  )}
+                                </div>
                               </td>
-                              <td>
+                              <td data-label="Diagnosis" className={review.errors.diagnosis ? 'has-uncertain-field' : ''}>
                                 <DiagnosisAutocomplete
                                   diagnoses={activeDiagnoses}
                                   value={row.diagnosis}
                                   onChange={(value) => updateEncounter(index, 'diagnosis', value)}
+                                  inputTitle={row.diagnosis}
+                                  showSelectedCode={false}
                                 />
                               </td>
-                              <td>
-                                {editingAgeId === row.recordId ? (
-                                  <>
-                                    <input
-                                      aria-label={`Encounter ${index + 1} age`}
-                                      type="number"
-                                      min="0"
-                                      max="120"
-                                      value={row.age}
-                                      onChange={(event) => updateEncounter(index, 'age', event.target.value)}
-                                    />
-                                    <button type="button" className="aopd-btn secondary" onClick={() => setEditingAgeId('')}>
-                                      Done
-                                    </button>
-                                  </>
-                                ) : (
-                                  <>
-                                    <span>{row.age || '—'}</span>
-                                    <button
-                                      type="button"
-                                      className="aopd-btn secondary"
-                                      aria-label={`Edit encounter ${index + 1} age`}
-                                      onClick={() => setEditingAgeId(row.recordId)}
-                                    >
-                                      Edit
-                                    </button>
-                                  </>
-                                )}
+                              <td data-label="Code">
+                                <span className="aopd-diagnosis-code-cell">{selectedDiagnosis?.code || '—'}</span>
                               </td>
-                              <td>
+                              <td data-label="Age" className={review.errors.age ? 'has-uncertain-field' : ''}>
+                                <span className="aopd-field-value">{row.age || '—'}</span>
+                              </td>
+                              <td data-label="Sex" className={review.errors.sex ? 'has-uncertain-field' : ''}>
                                 <select aria-label={`Encounter ${index + 1} sex`} value={row.sex} onChange={(event) => updateEncounter(index, 'sex', event.target.value)}>
                                   <option value="">Unclear</option>
                                   <option value={SEX.FEMALE}>Female</option>
                                   <option value={SEX.MALE}>Male</option>
                                 </select>
                               </td>
-                              <td>
+                              <td data-label="Confidence">
                                 <span className={`aopd-confidence${row.confidence < 0.7 ? ' is-low' : ''}`}>
                                   {Math.round((Number(row.confidence) || 0) * 100)}%
                                 </span>
                                 {row.page && (
-                                  <button type="button" className="aopd-source-page" onClick={() => setPreviewPage(row.page)}>
-                                    Page {row.page}
-                                  </button>
+                                  <small className="aopd-source-page">Source page {row.page}</small>
                                 )}
                                 {Object.entries(review.errors).map(([field, detail]) => <small className="aopd-error-text" key={field}>{field}: {detail}</small>)}
                                 {row.issues?.map((issue, issueIndex) => <small className="aopd-warn-text" key={issueIndex}>{issue}</small>)}
                                 {review.duplicate && <small className="aopd-warn-text">Potential duplicate encounter</small>}
                               </td>
-                              <td><button type="button" className="aopd-row-remove" onClick={() => setExtraction((previous) => ({ ...previous, encounters: removeExtractedEncounter(previous.encounters, index) }))}>Remove</button></td>
+                              <td data-label="Actions">
+                                <div className="aopd-scanner-row-actions">
+                                  <button
+                                    type="button"
+                                    className="aopd-row-edit"
+                                    aria-label={`Edit age for encounter ${index + 1}`}
+                                    aria-expanded={editingAgeId === row.recordId}
+                                    onClick={() => setEditingAgeId((current) => current === row.recordId ? '' : row.recordId)}
+                                  >
+                                    <Pencil size={14} aria-hidden="true" />
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="aopd-row-remove"
+                                    aria-label={`Remove encounter ${index + 1}`}
+                                    onClick={() => setExtraction((previous) => ({ ...previous, encounters: removeExtractedEncounter(previous.encounters, index) }))}
+                                  >
+                                    <Trash2 size={14} aria-hidden="true" />
+                                    Remove
+                                  </button>
+                                  {editingAgeId === row.recordId && (
+                                    <div className="aopd-scanner-age-popover">
+                                      <label>
+                                        Age
+                                        <input
+                                          aria-label={`Encounter ${index + 1} age`}
+                                          type="number"
+                                          min="0"
+                                          max="120"
+                                          value={row.age}
+                                          onChange={(event) => updateEncounter(index, 'age', event.target.value)}
+                                        />
+                                      </label>
+                                      <button type="button" className="aopd-scanner-popover-close" onClick={() => setEditingAgeId('')}>
+                                        Done
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
                             </tr>
                           );
                         })}
-                        {extraction.encounters.length === 0 && <tr><td colSpan="6">No encounters extracted. Add a row or cancel.</td></tr>}
+                        {extraction.encounters.length === 0 && <tr><td colSpan="7">No encounters extracted. Add a row or cancel.</td></tr>}
                       </tbody>
                     </table>
                   </div>
@@ -950,35 +1057,53 @@ export default function DocumentScanner() {
               ) : (
                 <>
                   <div className="aopd-scanner-section-heading">
-                    <h4>Monthly diagnosis summaries ({extraction.summaries.length})</h4>
-                    <button
-                      type="button"
-                      className="aopd-btn secondary"
-                      onClick={() => setExtraction((previous) => ({
-                        ...previous,
-                        summaries: [...previous.summaries, {
-                          ...emptyMonthlyDiagnosisCounts(),
-                          ...Object.fromEntries(MONTHLY_DIAGNOSIS_COUNT_FIELDS.map((field) => [field, ''])),
-                          diagnosis: '', diagnosisId: '', registrationBookTotal: '',
-                          discrepancyConfirmed: false, confidence: 0,
-                          issues: ['Manually added; verify against the document.'], page: null, id: createId('aggregate'),
-                        }],
-                      }))}
-                    >
-                      Add row
-                    </button>
+                    <div>
+                      <h4>Monthly diagnosis summaries</h4>
+                      <p>Verify diagnosis counts and reporting period before confirming.</p>
+                    </div>
                   </div>
                   <div className="aopd-period-selectors">
+                      <label>Department
+                        <select
+                          value={department}
+                          onChange={(event) => {
+                            const nextDepartment = event.target.value;
+                            setDepartment(nextDepartment);
+                            setExtraction((previous) => ({
+                              ...previous,
+                              department: nextDepartment,
+                            }));
+                            setReviewConfirmed(false);
+                          }}
+                          disabled={processing || (extraction.importedSummaryRowIds || []).length > 0}
+                        >
+                          <option value="">Use recognized department or select</option>
+                          {DEPARTMENTS.map(({ id, label }) => (
+                            <option key={id} value={id}>{label}</option>
+                          ))}
+                        </select>
+                      </label>
                       <label>Ethiopian month
-                      <select value={period.month} onChange={(event) => { setPeriod((current) => ({ ...current, month: event.target.value })); setReviewConfirmed(false); }}>
+                        <select
+                          value={period.month}
+                          onChange={(event) => { setPeriod((current) => ({ ...current, month: event.target.value })); setReviewConfirmed(false); }}
+                          disabled={processing || (extraction.importedSummaryRowIds || []).length > 0}
+                        >
                         <option value="">Select month</option>
                         {ETHIOPIAN_REPORTING_MONTH_NAMES.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}
                       </select>
                     </label>
                     <label>Ethiopian year
-                      <input type="number" min="1" max="9999" value={period.year} onChange={(event) => { setPeriod((current) => ({ ...current, year: event.target.value })); setReviewConfirmed(false); }} />
+                        <input
+                          type="number"
+                          min="2"
+                          max="9999"
+                          value={period.year}
+                          onChange={(event) => { setPeriod((current) => ({ ...current, year: event.target.value })); setReviewConfirmed(false); }}
+                          disabled={processing || (extraction.importedSummaryRowIds || []).length > 0}
+                        />
                     </label>
-                    {!isValidPeriod && <span className="aopd-error-text">Select a valid reporting month and year.</span>}
+                      {!isValidPeriod && <span className="aopd-error-text">Select a reporting month and an Ethiopian reporting year of 2 or later.</span>}
                   </div>
                   <div className="aopd-document-table-wrap">
                     <table className="aopd-document-table aopd-tally-table">
@@ -999,18 +1124,22 @@ export default function DocumentScanner() {
                           return (
                             <tr key={row.id} className={Object.keys(review.errors).length ? 'has-review-error' : ''}>
                               <td className="aopd-tally-diagnosis">
-                                <DiagnosisAutocomplete diagnoses={activeDiagnoses} value={row.diagnosis} onChange={(value) => updateSummary(index, 'diagnosis', value)} />
-                                {row.page && <button type="button" className="aopd-source-page" onClick={() => setPreviewPage(row.page)}>Page {row.page}</button>}
+                                {review.alreadyImported
+                                  ? <strong>{row.diagnosis || 'Diagnosis unavailable'}</strong>
+                                  : <DiagnosisAutocomplete diagnoses={activeDiagnoses} value={row.diagnosis} onChange={(value) => updateSummary(index, 'diagnosis', value)} />}
+                                {row.page && <small className="aopd-source-page">Source page {row.page}</small>}
                               </td>
                               {MONTHLY_DIAGNOSIS_AGE_GROUPS.flatMap((group) => [
-                                <td key={`${group.key}-f`}><input aria-label={`${row.diagnosis || `Row ${index + 1}`} ${group.label} Female`} type="number" min="0" value={row[group.femaleField]} onChange={(event) => updateSummary(index, group.femaleField, event.target.value)} /></td>,
-                                <td key={`${group.key}-m`}><input aria-label={`${row.diagnosis || `Row ${index + 1}`} ${group.label} Male`} type="number" min="0" value={row[group.maleField]} onChange={(event) => updateSummary(index, group.maleField, event.target.value)} /></td>,
+                                <td key={`${group.key}-f`}><input aria-label={`${row.diagnosis || `Row ${index + 1}`} ${group.label} Female`} type="number" min="0" value={row[group.femaleField]} onChange={(event) => updateSummary(index, group.femaleField, event.target.value)} disabled={review.alreadyImported} /></td>,
+                                <td key={`${group.key}-m`}><input aria-label={`${row.diagnosis || `Row ${index + 1}`} ${group.label} Male`} type="number" min="0" value={row[group.maleField]} onChange={(event) => updateSummary(index, group.maleField, event.target.value)} disabled={review.alreadyImported} /></td>,
                               ])}
-                              <td><input aria-label={`Row ${index + 1} registration book total`} type="number" min="0" value={row.registrationBookTotal} onChange={(event) => updateSummary(index, 'registrationBookTotal', event.target.value)} /></td>
+                              <td><input aria-label={`Row ${index + 1} registration book total`} type="number" min="0" value={row.registrationBookTotal} onChange={(event) => updateSummary(index, 'registrationBookTotal', event.target.value)} disabled={review.alreadyImported} /></td>
                               <td className="aopd-tally-review">
                                 <span className={`aopd-confidence${row.confidence < 0.7 ? ' is-low' : ''}`}>{Math.round((Number(row.confidence) || 0) * 100)}%</span>
                                 <span>Calculated: F {review.totals.female}, M {review.totals.male}, Total {review.totals.total}</span>
+                                {review.alreadyImported && <strong>Imported; excluded from retry.</strong>}
                                 {Object.entries(review.errors).map(([field, detail]) => <small className="aopd-error-text" key={field}>{field}: {detail}</small>)}
+                                {review.importError && <small className="aopd-error-text">Import: {review.importError}</small>}
                                 {row.issues?.map((issue, issueIndex) => <small className="aopd-warn-text" key={issueIndex}>{issue}</small>)}
                                 {row.registrationBookTotal !== '' && Number(row.registrationBookTotal) !== review.totals.total && (
                                   <label className="aopd-scanner-check">
@@ -1019,7 +1148,7 @@ export default function DocumentScanner() {
                                   </label>
                                 )}
                               </td>
-                              <td><button type="button" className="aopd-row-remove" onClick={() => setExtraction((previous) => ({ ...previous, summaries: previous.summaries.filter((_, rowIndex) => rowIndex !== index) }))}>Remove</button></td>
+                              <td><button type="button" className="aopd-row-remove" onClick={() => setExtraction((previous) => ({ ...previous, summaries: previous.summaries.filter((_, rowIndex) => rowIndex !== index) }))} disabled={review.alreadyImported}>Remove</button></td>
                             </tr>
                           );
                         })}
@@ -1089,12 +1218,12 @@ export default function DocumentScanner() {
                   <td>{item.document_type === 'individual' ? 'Patient registration' : 'Monthly tally'}</td>
                   <td>{new Date(item.created_at).toLocaleString()}<small>Staff ID: {item.uploaded_by?.slice(0, 8) || '—'}</small></td>
                   <td>{item.reporting_month && item.reporting_year ? `Month ${item.reporting_month}, ${item.reporting_year}` : '—'}</td>
-                  <td>{statusLabel(item.status)}</td>
+                  <td>{statusLabel(item.status, item.imported_entries)}</td>
                   <td>{item.recognized_entries} / {item.imported_entries}</td>
                   <td>
                     {item.extraction_result && ['draft', 'awaiting_review'].includes(item.status) && (
                       <button type="button" className="aopd-btn secondary" onClick={() => resumeDraft(item)}>
-                        Resume review
+                        {item.imported_entries > 0 ? 'Resume import' : 'Resume review'}
                       </button>
                     )}
                     {['imported', 'failed', 'cancelled'].includes(item.status) && (

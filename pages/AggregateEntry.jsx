@@ -6,6 +6,7 @@ import { SEX } from '../constants';
 import {
   currentEthiopianReportingPeriod,
   ETHIOPIAN_REPORTING_MONTH_NAMES,
+  MIN_ETHIOPIAN_REPORTING_YEAR,
 } from '../utils/ethiopianCalendar';
 import { useAdultOpd } from '../context/AdultOpdContext';
 import {
@@ -101,12 +102,24 @@ const AggregateEntry = forwardRef(function AggregateEntry({
   }
 
   function changeReportingPeriod(nextYear, nextMonth) {
+    if (nextYear !== undefined
+        && (!Number.isInteger(Number(nextYear))
+          || Number(nextYear) < MIN_ETHIOPIAN_REPORTING_YEAR
+          || Number(nextYear) > 9999)) {
+      setErrors((previous) => ({
+        ...previous,
+        reportingYear: `Ethiopian reporting year must be ${MIN_ETHIOPIAN_REPORTING_YEAR} or later.`,
+      }));
+      return;
+    }
     if (onReportingPeriodChange) {
       onReportingPeriodChange({ year: nextYear, month: nextMonth });
+      setErrors((previous) => ({ ...previous, reportingYear: '' }));
       return;
     }
     if (nextYear !== undefined) setYear(nextYear);
     if (nextMonth !== undefined) setMonth(nextMonth);
+    setErrors((previous) => ({ ...previous, reportingYear: '' }));
   }
 
   function changeDepartment(nextDepartment) {
@@ -353,8 +366,10 @@ const AggregateEntry = forwardRef(function AggregateEntry({
     if (!diagnosis) nextErrors.diagnosisId = 'Select an active diagnosis from the configured list.';
     if (!field) nextErrors.ageGroupKey = 'Select an age group.';
     if (![SEX.MALE, SEX.FEMALE].includes(entry.sex)) nextErrors.sex = 'Select a sex.';
-    if (!Number.isInteger(Number(year)) || Number(year) < 1 || Number(year) > 9999) {
-      nextErrors.reportingYear = 'Select a valid reporting year.';
+    if (!Number.isInteger(Number(year))
+        || Number(year) < MIN_ETHIOPIAN_REPORTING_YEAR
+        || Number(year) > 9999) {
+      nextErrors.reportingYear = `Ethiopian reporting year must be ${MIN_ETHIOPIAN_REPORTING_YEAR} or later.`;
     }
     if (!Number.isInteger(Number(month)) || Number(month) < 1 || Number(month) > 12) {
       nextErrors.reportingMonth = 'Select a valid Ethiopian reporting month.';
@@ -773,7 +788,7 @@ const AggregateEntry = forwardRef(function AggregateEntry({
             Ethiopian year
             <input
               type="number"
-              min="1"
+              min={MIN_ETHIOPIAN_REPORTING_YEAR}
               max="9999"
               step="1"
               value={year}
@@ -783,6 +798,7 @@ const AggregateEntry = forwardRef(function AggregateEntry({
             />
           </label>
         </div>
+        {errors.reportingYear && <p className="aopd-error" role="alert">{errors.reportingYear}</p>}
         {isCloud && !aggregateCalendarReady && (
           <p className="aopd-alert" role="status">
             Ethiopian reporting-month aggregates can be saved after

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { supabase } from '../services/supabase';
+import './SignIn.css';
 
 function friendlyAuthError(authError) {
   const message = String(authError?.message || '');
@@ -28,12 +29,88 @@ function friendlyAuthError(authError) {
 function HealthcareMark() {
   return (
     <span className="aopd-login-health-mark" aria-hidden="true">
-      <svg viewBox="0 0 40 40">
-        <rect x="2" y="2" width="36" height="36" rx="11" />
-        <path d="M20 11v18M11 20h18" />
+      <svg viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="23" fill="white" />
+        <path d="M21 11h6v10h10v6H27v10h-6V27H11v-6h10z" fill="#0871df" />
+        <path d="M10 31c4 1 7 4 9 9-5-1-8-4-9-9Zm28 0c-4 1-7 4-9 9 5-1 8-4 9-9Z" fill="#1bb67b" />
       </svg>
     </span>
   );
+}
+
+function ClinicIllustration() {
+  return (
+    <svg className="aopd-clinic-illustration" viewBox="0 0 640 310" role="img" aria-label="Illustration of a community health center">
+      <defs>
+        <linearGradient id="clinic-sky" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#8acbff" />
+          <stop offset="1" stopColor="#e9f7ff" />
+        </linearGradient>
+        <linearGradient id="clinic-building" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#fff" />
+          <stop offset="1" stopColor="#dfeefa" />
+        </linearGradient>
+      </defs>
+      <rect width="640" height="310" rx="20" fill="url(#clinic-sky)" />
+      <circle cx="526" cy="56" r="28" fill="#ffe89a" opacity=".92" />
+      <path d="M0 145c80-52 147-40 223-9 76-55 146-37 221-2 69-30 128-17 196 8v108H0z" fill="#bce6cf" />
+      <path d="m76 139 96-69 99 69v129H76z" fill="#f3f8fc" stroke="#92b9d7" strokeWidth="5" />
+      <path d="m62 141 110-81 111 81H62z" fill="#eef5fb" stroke="#548bb7" strokeWidth="6" />
+      <path d="M125 111h92v-16h-92z" fill="#0c5ba9" />
+      <path d="M165 99v24m-12-12h24" stroke="white" strokeWidth="5" strokeLinecap="round" />
+      <rect x="97" y="158" width="48" height="45" rx="4" fill="#a9ddfa" stroke="#5b94bd" strokeWidth="4" />
+      <rect x="185" y="158" width="48" height="45" rx="4" fill="#a9ddfa" stroke="#5b94bd" strokeWidth="4" />
+      <path d="M97 180h48m-24-22v45m64-23h48m-24-22v45" stroke="#fff" strokeWidth="4" />
+      <rect x="149" y="205" width="47" height="63" rx="3" fill="#2876a8" />
+      <path d="M172 205v63" stroke="#d7efff" strokeWidth="3" />
+      <path d="M260 156h280v111H260z" fill="url(#clinic-building)" stroke="#82acd0" strokeWidth="5" />
+      <path d="m242 158 156-70 162 70H242z" fill="#f7fbff" stroke="#5a91bd" strokeWidth="6" />
+      <rect x="329" y="109" width="143" height="39" rx="5" fill="#fff" stroke="#b8d7ef" strokeWidth="3" />
+      <path d="M352 118h10v10h10v10h-10v10h-10v-10h-10v-10h10z" fill="#0871df" transform="translate(0 -5) scale(.8)" />
+      <path d="M381 122h75m-75 11h60" stroke="#15518b" strokeWidth="5" strokeLinecap="round" />
+      <rect x="284" y="177" width="49" height="43" rx="3" fill="#a9ddfa" stroke="#5b94bd" strokeWidth="4" />
+      <rect x="352" y="177" width="49" height="43" rx="3" fill="#a9ddfa" stroke="#5b94bd" strokeWidth="4" />
+      <rect x="420" y="177" width="49" height="43" rx="3" fill="#a9ddfa" stroke="#5b94bd" strokeWidth="4" />
+      <path d="M284 198h49m-25-21v43m44-22h49m-25-21v43m44-22h49m-25-21v43" stroke="#fff" strokeWidth="3" />
+      <path d="M0 263c110-24 204 2 300 18 115 19 211 9 340-26v55H0z" fill="#26b991" />
+      <path d="M0 280c114-21 193 7 295 20 121 15 220 0 345-30v40H0z" fill="#1683e8" />
+      <g fill="#31875c">
+        <circle cx="39" cy="182" r="31" /><circle cx="579" cy="176" r="36" /><circle cx="535" cy="199" r="25" />
+      </g>
+      <g fill="#4aab70">
+        <circle cx="20" cy="210" r="24" /><circle cx="605" cy="207" r="26" />
+      </g>
+      <g stroke="#765c45" strokeWidth="7" strokeLinecap="round">
+        <path d="M39 201v52m540-62v63m-44-44v39" />
+      </g>
+    </svg>
+  );
+}
+
+function EyeIcon({ visible }) {
+  return visible ? (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
+      <circle cx="12" cy="12" r="2.7" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m3 3 18 18M10.6 6.2A10.7 10.7 0 0 1 12 6c6.3 0 9.5 6 9.5 6a16 16 0 0 1-3.1 3.7M6.2 6.3A16 16 0 0 0 2.5 12s3.2 6 9.5 6c.8 0 1.5-.1 2.2-.3" />
+      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+    </svg>
+  );
+}
+
+function TrendIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 9 12l4 4 8-9m-6 0h6v6" /></svg>;
+}
+
+function ShieldIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.6 2.9 8.1 7 10 4.1-1.9 7-5.4 7-10V6z" /><path d="m9 12 2 2 4-4" /></svg>;
+}
+
+function HeartIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.6c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.6 4.6 0 0 1 12 6.1a4.6 4.6 0 0 1 8.8 2.5Z" /><path d="M4 12h4l2-4 3.2 8 2-4H20" /></svg>;
 }
 
 export default function SignIn({
@@ -165,27 +242,33 @@ export default function SignIn({
   const isCreateAccount = formMode === 'createAccount' && !recoveryMode;
 
   return (
-    <main className="aopd-auth-screen">
-      <section className="aopd-login-card" aria-labelledby="aopd-signin-heading">
-        <header className="aopd-login-header">
-          <HealthcareMark />
-          <p className="aopd-login-overline">HEALTH FACILITY REPORTING</p>
-          <h1 id="aopd-signin-heading">OPD Monthly Reporting System</h1>
-          <p className="aopd-login-subtitle">Health Facility Reporting and Data Management.</p>
-        </header>
+    <main className="aopd-auth-screen aopd-signin-page">
+      <div className="aopd-signin-layout">
+        <section className="aopd-signin-branding" aria-label="Buta Bedaso Health Center">
+          <div className="aopd-signin-brand-lockup">
+            <HealthcareMark />
+            <p className="aopd-signin-overline">HEALTH FACILITY REPORTING</p>
+            <h1>OPD Monthly Reporting System</h1>
+            <p className="aopd-signin-subtitle">Secure Access to Outpatient Reporting and Management</p>
+          </div>
+          <ClinicIllustration />
+          <div className="aopd-signin-values">
+            <div><TrendIcon /><span>Better Data<strong>Better Care</strong></span></div>
+            <div><ShieldIcon /><span>Quality<strong>Health Services</strong></span></div>
+            <div><HeartIcon /><span>Healthy Community<strong>Our Goal</strong></span></div>
+          </div>
+        </section>
 
-        <div className="aopd-login-divider" aria-hidden="true" />
-
-        <div className="aopd-auth-form-panel">
+        <section className="aopd-signin-form-card" aria-labelledby="aopd-signin-heading">
           <div className="aopd-auth-form-heading">
-            <h2>
+            <h2 id="aopd-signin-heading">
               {recoveryMode
                 ? 'Set a new password'
                 : isResetRequest
                   ? 'Reset your password'
                   : isCreateAccount
                     ? 'Create your account'
-                  : 'Sign in to your account'}
+                  : 'Welcome Back'}
             </h2>
             <p>
               {recoveryMode
@@ -194,7 +277,7 @@ export default function SignIn({
                   ? 'Enter your account email address to receive password reset instructions.'
                   : isCreateAccount
                     ? 'Create an account to request a new facility or accept a facility invitation.'
-                  : 'Use the credentials provided by your facility administrator.'}
+                  : 'Sign in to access the OPD reporting system.'}
             </p>
           </div>
 
@@ -220,7 +303,7 @@ export default function SignIn({
                     id="aopd-email"
                     type="email"
                     autoComplete="username"
-                    placeholder="name@facility.org"
+                    placeholder="Enter your email address"
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     required
@@ -273,7 +356,7 @@ export default function SignIn({
                     aria-pressed={showPassword}
                     disabled={submitting || passwordUpdated}
                   >
-                    {showPassword ? 'Hide' : 'Show'}
+                    <EyeIcon visible={showPassword} />
                   </button>
                 </div>
               </>
@@ -305,7 +388,7 @@ export default function SignIn({
                     aria-pressed={showPassword}
                     disabled={submitting}
                   >
-                    {showPassword ? 'Hide' : 'Show'}
+                    <EyeIcon visible={showPassword} />
                   </button>
                 </div>
               </>
@@ -357,7 +440,7 @@ export default function SignIn({
                 ) : isCreateAccount ? (
                   'Create account'
                 ) : (
-                  <>Sign in <span aria-hidden="true">→</span></>
+                  <>Sign In <span aria-hidden="true">→</span></>
                 )}
               </button>
               <span className="aopd-auth-button-glow" aria-hidden="true" />
@@ -412,19 +495,17 @@ export default function SignIn({
 
           <div className="aopd-login-trust-note">
             <span className="aopd-login-lock" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M12 3 5 6v5c0 4.6 2.9 8.1 7 10 4.1-1.9 7-5.4 7-10V6z" />
-                <path d="m9 12 2 2 4-4" />
-              </svg>
+              <ShieldIcon />
             </span>
+            <span><strong>Authorized Users Only</strong></span>
           </div>
-          {!recoveryMode && (
+          {isCreateAccount && (
             <p className="aopd-auth-admin-note">
               Creating an account does not grant access to any facility. You must receive an approved facility membership.
             </p>
           )}
-        </div>
-      </section>
+        </section>
+      </div>
     </main>
   );
 }

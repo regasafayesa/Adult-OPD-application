@@ -1,14 +1,19 @@
 .aopd-autocomplete input {
   min-height: 44px;
-  border: 1px solid #ccddd1;
-  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
   padding: 0.68rem 0.8rem;
   background: #fff;
   color: var(--aopd-ink);
   transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
 }
 
-.aopd-autocomplete input:focus {
+.aopd-autocomplete input:hover {
+  border-color: #98a6b8;
+}
+
+.aopd-autocomplete input:focus,
+.aopd-autocomplete input:focus-visible {
   border-color: var(--aopd-primary);
   outline: 0;
   box-shadow: var(--aopd-focus);
@@ -32,7 +37,7 @@
   border-radius: 10px;
   padding: 0.35rem;
   background: #fff;
-  box-shadow: 0 14px 34px rgba(25, 67, 50, 0.16);
+  box-shadow: 0 10px 24px rgba(16, 24, 40, 0.12);
   list-style: none;
 }
 
@@ -62,8 +67,9 @@
   cursor: pointer;
 }
 
-.aopd-autocomplete-list button:hover, .aopd-autocomplete-list button.is-active {
-  background: var(--aopd-mint);
+.aopd-autocomplete-list button:hover,
+.aopd-autocomplete-list button.is-active {
+  background: #eff6ff;
 }
 
 .aopd-diagnosis-option-name {
@@ -80,110 +86,4 @@
 .aopd-diagnosis-selected-code {
   display: block;
   margin-top: 0.35rem;
-}
-
-@media screen {
-
-  .aopd-autocomplete input {
-    min-height: 44px;
-    border-color: #cbd5e1;
-    border-radius: 8px;
-    background-color: #fff;
-    color: var(--aopd-ink);
-  }
-}
-
-@media screen {
-
-  .aopd-autocomplete input:hover {
-    border-color: #94a3b8;
-  }
-}
-
-@media screen {
-
-  .aopd-autocomplete input:focus-visible {
-    border-color: var(--aopd-primary);
-    outline: 0;
-    box-shadow: var(--aopd-focus);
-  }
-}
-
-@media screen {
-
-  .aopd-autocomplete-list {
-    border-color: var(--aopd-line);
-    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
-  }
-}
-
-@media screen {
-
-  .aopd-autocomplete-list button:hover, .aopd-autocomplete-list button.is-active {
-    background: #eff6ff;
-  }
-}
-
-@media screen {
-
-  .aopd-autocomplete input {
-
-    min-height: 44px;
-
-    border-color: #cbd5e1;
-
-    border-radius: 8px;
-
-    background: #fff;
-
-    color: var(--aopd-ink);
-
-  }
-
-}
-
-@media screen {
-
-  .aopd-autocomplete input:hover {
-
-    border-color: #98a6b8;
-
-  }
-
-}
-
-@media screen {
-
-  .aopd-autocomplete input:focus-visible {
-
-    border-color: var(--aopd-primary);
-
-    outline: 0;
-
-    box-shadow: var(--aopd-focus);
-
-  }
-
-}
-
-@media screen {
-
-  .aopd-autocomplete-list {
-
-    border-color: var(--aopd-line);
-
-    box-shadow: 0 10px 24px rgba(16, 24, 40, 0.12);
-
-  }
-
-}
-
-@media screen {
-
-  .aopd-autocomplete-list button:hover, .aopd-autocomplete-list button.is-active {
-
-    background: #eff6ff;
-
-  }
-
 }

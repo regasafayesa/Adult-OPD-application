@@ -1,10 +1,13 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS } from '../constants';
 import { enrichEncounter, createId, readLegacyLocalData } from '../services/storage';
 import { buildDemoRecords } from '../services/demoData';
 import { getErrorMessage, isNetworkError } from '../services/networkErrors.mjs';
 import { generateDashboardStats, generateMonthlyReport, generateYearlyReport } from '../services/reporting';
-import { currentEthiopianReportingPeriod } from '../utils/ethiopianCalendar';
+import {
+  currentEthiopianReportingPeriod,
+  isValidEthiopianReportingYear,
+} from '../utils/ethiopianCalendar';
 import { validateMonthlyDiagnosisCount } from '../services/monthlyDiagnosisCounts.mjs';
 import { monthlyDiagnosisCountIdentity } from '../services/departments.mjs';
 import {
@@ -40,15 +43,47 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
   const [settings, setSettingsState] = useState(() => ({ ...DEFAULT_SETTINGS, ...initialSettings }));
   const [syncStatus, setSyncStatus] = useState(remote ? 'loading' : 'ready');
   const [syncError, setSyncError] = useState('');
+  const [syncErrorKind, setSyncErrorKind] = useState('');
+  const [syncRestored, setSyncRestored] = useState(false);
   const [settingsSyncStatus, setSettingsSyncStatus] = useState('idle');
   const [isOnline, setIsOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
+  const syncIssueRef = useRef(false);
+
+  const recordSyncFailure = useCallback((error, fallback, message, category = 'supabase') => {
+    const networkFailure = isNetworkError(error);
+    if (networkFailure) setIsOnline(false);
+    syncIssueRef.current = true;
+    setSyncRestored(false);
+    setSyncErrorKind(networkFailure ? 'network' : category);
+    const detail = message || (networkFailure
+      ? fallback
+      : getErrorMessage(error, fallback));
+    const errorMessage = detail || fallback || 'Cloud synchronization failed.';
+    setSyncError(errorMessage);
+    return { ok: false, error: errorMessage };
+  }, []);
+
+  const recordSyncSuccess = useCallback(() => {
+    const wasInterrupted = syncIssueRef.current;
+    syncIssueRef.current = false;
+    setIsOnline(true);
+    setSyncError('');
+    setSyncErrorKind('');
+    if (wasInterrupted) setSyncRestored(true);
+  }, []);
+
+  const markOffline = useCallback(() => {
+    syncIssueRef.current = true;
+    setIsOnline(false);
+    setSyncRestored(false);
+  }, []);
 
   useEffect(() => {
     function handleOnline() {
       setIsOnline(true);
     }
     function handleOffline() {
-      setIsOnline(false);
+      markOffline();
     }
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -57,7 +92,7 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [markOffline]);
 
   useEffect(() => {
     if (!remote) return undefined;
@@ -67,15 +102,13 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       try {
         const data = await loadFacilityData(facilityId);
         if (!active) return;
-        setIsOnline(true);
+        recordSyncSuccess();
         setRecords(data.records);
         setDiagnoses(data.diagnoses);
-        setSyncError('');
         setSyncStatus('ready');
       } catch (error) {
         if (!active) return;
-        if (isNetworkError(error)) setIsOnline(false);
-        setSyncError(getErrorMessage(error, 'Could not sync facility data.'));
+        recordSyncFailure(error, 'Could not synchronize facility data.');
         setSyncStatus('error');
       }
     }
@@ -94,7 +127,7 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       window.removeEventListener('online', refreshRemoteData);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
-  }, [facilityId, remote]);
+  }, [facilityId, recordSyncFailure, recordSyncSuccess, remote]);
 
   useEffect(() => {
     if (!remote) {
@@ -127,13 +160,15 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       } catch (error) {
         if (!active) return;
         if (isNetworkError(error)) {
-          setIsOnline(false);
+          markOffline();
           setMonthlyDiagnosisCountsError('Registration-book counts could not be loaded because the connection failed. Report totals do not include them until the connection succeeds.');
           setMonthlyDiagnosisCountsStatus('error');
+          recordSyncFailure(error, 'Registration-book counts could not be synchronized because the internet connection failed.');
           return;
         }
         setMonthlyDiagnosisCountsError(getErrorMessage(error, 'Could not load monthly aggregate summaries.'));
         setMonthlyDiagnosisCountsStatus('error');
+        recordSyncFailure(error, 'Could not load monthly aggregate summaries.');
       }
     }
     function refreshWhenVisible() {
@@ -149,41 +184,42 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       window.removeEventListener('online', refreshMonthlyDiagnosisCounts);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
-  }, [diagnoses, facilityId, remote, syncStatus]);
+  }, [diagnoses, facilityId, markOffline, recordSyncFailure, remote, syncStatus]);
 
-  const reportSyncError = useCallback((error) => {
-    const message = getErrorMessage(error, 'Could not sync facility data.');
-    setSyncError(message);
-    return { ok: false, error: message };
-  }, []);
+  const reportSyncError = useCallback((error, category = 'supabase') => (
+    recordSyncFailure(
+      error,
+      'The internet connection failed; cloud changes could not be synchronized.',
+      undefined,
+      category
+    )
+  ), [recordSyncFailure]);
 
   const refreshFacilityData = useCallback(async () => {
     const data = await loadFacilityData(facilityId);
+    recordSyncSuccess();
     setRecords(data.records);
     setDiagnoses(data.diagnoses);
-    setSyncError('');
     return data;
-  }, [facilityId]);
+  }, [facilityId, recordSyncSuccess]);
 
   const refreshDashboardData = useCallback(async () => {
     if (!remote) return;
     setSyncStatus('loading');
     setMonthlyDiagnosisCountsStatus('loading');
-    setSyncError('');
     try {
       const data = await loadFacilityData(facilityId);
-      setIsOnline(true);
+      recordSyncSuccess();
       setRecords(data.records);
       setDiagnoses(data.diagnoses);
       setSyncStatus('ready');
     } catch (error) {
-      if (isNetworkError(error)) setIsOnline(false);
-      setSyncError(getErrorMessage(error, 'Could not refresh facility data.'));
+      recordSyncFailure(error, 'Could not refresh facility data.');
       setSyncStatus('error');
       setMonthlyDiagnosisCountsStatus('error');
       throw error;
     }
-  }, [facilityId, remote]);
+  }, [facilityId, recordSyncFailure, recordSyncSuccess, remote]);
 
   const hasDemoRecords = records.some((record) => record.isDemo);
 
@@ -299,20 +335,37 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
         setMonthlyDiagnosisCountsStatus('ready');
       }
       if (result.errors.length > 0) {
-        setMonthlyDiagnosisCountsError(result.errors.map((item) => item.message).join(' '));
+        const messages = result.errors.map((item) => item.message).join(' ');
+        setMonthlyDiagnosisCountsError(messages);
+        recordSyncFailure(
+          new Error(messages),
+          'Some monthly aggregate summaries could not be confirmed.',
+          messages,
+          'service'
+        );
         try {
           const latest = await loadFacilityMonthlyDiagnosisCounts(facilityId, diagnoses);
           setMonthlyDiagnosisCounts(latest);
           setAggregateCalendarReady(latest.ethiopianCalendarSupported !== false);
         } catch (refreshError) {
+          recordSyncFailure(
+            refreshError,
+            'Saved summaries could not be refreshed from the cloud.',
+            `${messages} Saved summaries could not be refreshed from the cloud.`,
+          );
           setMonthlyDiagnosisCountsError(
-            `${result.errors.map((item) => item.message).join(' ')} Could not refresh saved summaries: ${refreshError.message}`
+            `${messages} Could not refresh saved summaries: ${getErrorMessage(refreshError, 'connection unavailable')}`
           );
         }
+      } else {
+        recordSyncSuccess();
       }
       return { ok: true, ...result };
     } catch (error) {
-      const message = getErrorMessage(error, 'Could not save monthly aggregate summaries.');
+      const { error: message } = recordSyncFailure(
+        error,
+        'Could not save monthly aggregate summaries.'
+      );
       setMonthlyDiagnosisCountsError(message);
       return { ok: false, error: message };
     }
@@ -322,6 +375,8 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
     diagnoses,
     facilityId,
     remote,
+    recordSyncFailure,
+    recordSyncSuccess,
     settings.reportingYear,
     syncStatus,
   ]);
@@ -330,18 +385,23 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
     const record = enrichEncounter(input);
     if (remote) {
       if (syncStatus !== 'ready') {
-        return reportSyncError(new Error('Cloud data is not loaded. No encounter was saved; retry after connection is restored.'));
+        return reportSyncError(
+          new Error('Cloud data is not loaded. No encounter was saved; retry after synchronization is available.'),
+          'service'
+        );
       }
       try {
         const savedRecord = await insertEncounter(facilityId, record);
         setRecords((prev) => [savedRecord, ...prev]);
-        setSyncError('');
         try {
           await refreshFacilityData();
           return { ok: true, record: savedRecord };
         } catch (refreshError) {
-          setSyncError(`Encounter saved, but the refreshed facility data could not be loaded: ${refreshError.message}`);
-          return { ok: true, record: savedRecord, refreshError: refreshError.message };
+          const failure = recordSyncFailure(
+            refreshError,
+            'Encounter saved, but facility data could not be refreshed.'
+          );
+          return { ok: true, record: savedRecord, refreshError: failure.error };
         }
       } catch (error) {
         return reportSyncError(error);
@@ -349,14 +409,17 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
     }
     setRecords((prev) => [record, ...prev]);
     return { ok: true, record };
-  }, [facilityId, refreshFacilityData, remote, reportSyncError, syncStatus]);
+  }, [facilityId, recordSyncFailure, refreshFacilityData, remote, reportSyncError, syncStatus]);
 
   const addRecords = useCallback(async (inputs, options = {}) => {
     if (!canWriteEncounters) {
       return { ok: false, error: 'You do not have permission to add facility encounters.' };
     }
     if (remote && syncStatus !== 'ready') {
-      return reportSyncError(new Error('Cloud data is not loaded. No encounters were saved; retry after connection is restored.'));
+      return reportSyncError(
+        new Error('Cloud data is not loaded. No encounters were saved; retry after synchronization is available.'),
+        'service'
+      );
     }
     const batch = inputs.map((input) => enrichEncounter(input));
     if (!remote) {
@@ -371,22 +434,28 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
           ...result.savedRecords.filter((saved) => !prev.some((record) => record.id === saved.id)),
           ...prev,
         ]);
-        setSyncError('');
         try {
           await refreshFacilityData();
         } catch (refreshError) {
-          result.refreshError = refreshError.message;
-          setSyncError(`Encounters saved, but the refreshed facility data could not be loaded: ${refreshError.message}`);
+          result.refreshError = recordSyncFailure(
+            refreshError,
+            'Encounters saved, but facility data could not be refreshed.'
+          ).error;
         }
       }
       if (result.errors.length > 0) {
-        setSyncError(result.errors.map((item) => item.message).join(' '));
+        recordSyncFailure(
+          new Error(result.errors.map((item) => item.message).join(' ')),
+          'Some encounters could not be confirmed.',
+          result.errors.map((item) => item.message).join(' '),
+          'service'
+        );
       }
       return { ok: true, ...result };
     } catch (error) {
       return reportSyncError(error);
     }
-  }, [canWriteEncounters, facilityId, refreshFacilityData, remote, reportSyncError, syncStatus]);
+  }, [canWriteEncounters, facilityId, recordSyncFailure, refreshFacilityData, remote, reportSyncError, syncStatus]);
 
   const updateRecord = useCallback(async (id, input) => {
     const existing = records.find((record) => record.id === id);
@@ -394,18 +463,23 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
     const updated = enrichEncounter(input, existing);
     if (remote) {
       if (syncStatus !== 'ready') {
-        return reportSyncError(new Error('Cloud data is not loaded. No encounter was changed; retry after connection is restored.'));
+        return reportSyncError(
+          new Error('Cloud data is not loaded. No encounter was changed; retry after synchronization is available.'),
+          'service'
+        );
       }
       try {
         const savedRecord = await updateRemoteEncounter(facilityId, updated);
         setRecords((prev) => prev.map((record) => (record.id === id ? savedRecord : record)));
-        setSyncError('');
         try {
           await refreshFacilityData();
           return { ok: true, record: savedRecord };
         } catch (refreshError) {
-          setSyncError(`Encounter updated, but the refreshed facility data could not be loaded: ${refreshError.message}`);
-          return { ok: true, record: savedRecord, refreshError: refreshError.message };
+          const failure = recordSyncFailure(
+            refreshError,
+            'Encounter updated, but facility data could not be refreshed.'
+          );
+          return { ok: true, record: savedRecord, refreshError: failure.error };
         }
       } catch (error) {
         return reportSyncError(error);
@@ -413,16 +487,18 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
     }
     setRecords((prev) => prev.map((record) => (record.id === id ? updated : record)));
     return { ok: true, record: updated };
-  }, [facilityId, records, refreshFacilityData, remote, reportSyncError, syncStatus]);
+  }, [facilityId, records, recordSyncFailure, refreshFacilityData, remote, reportSyncError, syncStatus]);
 
   const deleteRecord = useCallback(async (id, password) => {
     if (remote) {
       if (syncStatus !== 'ready') {
-        return reportSyncError(new Error('Cloud data is not loaded. No encounter was deleted; retry after connection is restored.'));
+        return reportSyncError(
+          new Error('Cloud data is not loaded. No encounter was deleted; retry after synchronization is available.'),
+          'service'
+        );
       }
       try {
         await deleteEncounter(facilityId, id, password);
-        setSyncError('');
       } catch (error) {
         return reportSyncError(error);
       }
@@ -432,12 +508,15 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       try {
         await refreshFacilityData();
       } catch (refreshError) {
-        setSyncError(`Encounter deleted, but the refreshed facility data could not be loaded: ${refreshError.message}`);
-        return { ok: true, refreshError: refreshError.message };
+        const failure = recordSyncFailure(
+          refreshError,
+          'Encounter deleted, but facility data could not be refreshed.'
+        );
+        return { ok: true, refreshError: failure.error };
       }
     }
     return { ok: true };
-  }, [facilityId, refreshFacilityData, remote, reportSyncError, syncStatus]);
+  }, [facilityId, recordSyncFailure, refreshFacilityData, remote, reportSyncError, syncStatus]);
 
   const deleteRecords = useCallback(async (ids, password) => {
     if (!canManageFacility) {
@@ -448,7 +527,10 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       return { ok: false, error: 'Select at least one encounter to delete.' };
     }
     if (remote && syncStatus !== 'ready') {
-      return reportSyncError(new Error('Cloud data is not loaded. No encounters were deleted; retry after connection is restored.'));
+      return reportSyncError(
+        new Error('Cloud data is not loaded. No encounters were deleted; retry after synchronization is available.'),
+        'service'
+      );
     }
 
     const deletedIds = [];
@@ -467,14 +549,26 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
           } catch (errorWhileRefreshing) {
             refreshError = errorWhileRefreshing;
           }
-          const message = `Deleted ${deletedIds.length} of ${uniqueIds.length} selected encounters. ${getErrorMessage(error, 'Could not delete the remaining encounters.')}${refreshError
-            ? ` Facility records could not be refreshed: ${getErrorMessage(refreshError, 'Refresh failed.')}`
-            : ''}`;
-          setSyncError(message);
+          const failureMessage = `Deleted ${deletedIds.length} of ${uniqueIds.length} selected encounters.`
+            + (refreshError ? ' Facility records could not be refreshed.' : '');
+          const failure = recordSyncFailure(
+            error,
+            'Some selected encounters could not be deleted or refreshed.',
+            failureMessage,
+            'service'
+          );
+          if (refreshError) {
+            recordSyncFailure(
+              refreshError,
+              'Facility records could not be refreshed after the partial deletion.',
+              failureMessage,
+              'service'
+            );
+          }
+          const message = failure.error;
           return { ok: false, error: message, deletedIds };
         }
       }
-      setSyncError('');
     }
 
     setRecords((prev) => prev.filter((record) => !uniqueIds.includes(record.id)));
@@ -482,12 +576,15 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       try {
         await refreshFacilityData();
       } catch (refreshError) {
-        setSyncError(`Selected encounters were deleted, but the refreshed facility data could not be loaded: ${getErrorMessage(refreshError, 'Refresh failed.')}`);
-        return { ok: true, deletedIds: uniqueIds, refreshError: getErrorMessage(refreshError, 'Refresh failed.') };
+        const failure = recordSyncFailure(
+          refreshError,
+          'Selected encounters were deleted, but facility data could not be refreshed.'
+        );
+        return { ok: true, deletedIds: uniqueIds, refreshError: failure.error };
       }
     }
     return { ok: true, deletedIds: uniqueIds };
-  }, [canManageFacility, facilityId, refreshFacilityData, remote, reportSyncError, syncStatus]);
+  }, [canManageFacility, facilityId, recordSyncFailure, refreshFacilityData, remote, reportSyncError, syncStatus]);
 
   const addDiagnosis = useCallback(async (name) => {
     const trimmed = name.trim();
@@ -497,16 +594,21 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
     const diagnosis = { id: createId('dx'), name: trimmed, active: true, official: false };
     if (remote) {
       if (syncStatus !== 'ready') {
-        return reportSyncError(new Error('Cloud data is not loaded. No diagnosis was saved; retry after connection is restored.'));
+        return reportSyncError(
+          new Error('Cloud data is not loaded. No diagnosis was saved; retry after synchronization is available.'),
+          'service'
+        );
       }
       try {
         const savedDiagnosis = await addFacilityDiagnosis(facilityId, diagnosis);
         setDiagnoses((prev) => [...prev, savedDiagnosis]);
-        setSyncError('');
         try {
           await refreshFacilityData();
         } catch (refreshError) {
-          setSyncError(`Diagnosis saved, but the refreshed facility data could not be loaded: ${refreshError.message}`);
+          recordSyncFailure(
+            refreshError,
+            'Diagnosis saved, but facility data could not be refreshed.'
+          );
         }
         return { ok: true };
       } catch (error) {
@@ -515,7 +617,7 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
     }
     setDiagnoses((prev) => [...prev, diagnosis]);
     return { ok: true };
-  }, [diagnoses, facilityId, refreshFacilityData, remote, reportSyncError, syncStatus]);
+  }, [diagnoses, facilityId, recordSyncFailure, refreshFacilityData, remote, reportSyncError, syncStatus]);
 
   const updateDiagnosis = useCallback(async (id, patch) => {
     const existingDiagnosis = diagnoses.find((item) => item.id === id);
@@ -524,16 +626,21 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
     }
     if (remote) {
       if (syncStatus !== 'ready') {
-        return reportSyncError(new Error('Cloud data is not loaded. No diagnosis was changed; retry after connection is restored.'));
+        return reportSyncError(
+          new Error('Cloud data is not loaded. No diagnosis was changed; retry after synchronization is available.'),
+          'service'
+        );
       }
       try {
         const savedDiagnosis = await updateFacilityDiagnosis(facilityId, id, patch);
         setDiagnoses((prev) => prev.map((item) => (item.id === id ? savedDiagnosis : item)));
-        setSyncError('');
         try {
           await refreshFacilityData();
         } catch (refreshError) {
-          setSyncError(`Diagnosis updated, but the refreshed facility data could not be loaded: ${refreshError.message}`);
+          recordSyncFailure(
+            refreshError,
+            'Diagnosis updated, but facility data could not be refreshed.'
+          );
         }
         return { ok: true };
       } catch (error) {
@@ -542,7 +649,7 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
     }
     setDiagnoses((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
     return { ok: true };
-  }, [diagnoses, facilityId, refreshFacilityData, remote, reportSyncError, syncStatus]);
+  }, [diagnoses, facilityId, recordSyncFailure, refreshFacilityData, remote, reportSyncError, syncStatus]);
 
   const updateSettings = useCallback((patch) => {
     setSettingsState((prev) => ({ ...prev, ...patch }));
@@ -556,7 +663,10 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
     }
     if (syncStatus !== 'ready') {
       setSettingsSyncStatus('error');
-      return { ok: false, error: 'Cloud data is not loaded. Settings were not saved; retry after connection is restored.' };
+      return reportSyncError(
+        new Error('Cloud data is not loaded. Settings were not saved; retry after synchronization is available.'),
+        'service'
+      );
     }
 
     setSettingsSyncStatus('saving');
@@ -570,21 +680,25 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
         reportingYear: savedSettings.reporting_year,
         responsiblePersonName: savedSettings.responsible_person_name,
         position: savedSettings.position,
+        monthlyPdfColor: savedSettings.monthly_pdf_color || '#000000',
       });
-      setSyncError('');
+      recordSyncSuccess();
       setSettingsSyncStatus('saved');
       return { ok: true };
     } catch (error) {
-      setSyncError(getErrorMessage(error, 'Could not save facility settings.'));
+      const { error: message } = recordSyncFailure(error, 'Could not save facility settings.');
       setSettingsSyncStatus('error');
-      return { ok: false, error: getErrorMessage(error, 'Could not save facility settings.') };
+      return { ok: false, error: message };
     }
-  }, [facilityId, remote, settings, syncStatus]);
+  }, [facilityId, recordSyncFailure, recordSyncSuccess, remote, reportSyncError, settings, syncStatus]);
 
   const migrateLegacyData = useCallback(async () => {
     if (!remote) return { ok: false, error: 'Legacy import requires a signed-in facility.' };
     if (syncStatus !== 'ready') {
-      return { ok: false, error: 'Cloud data is not loaded. Retry after connection is restored.' };
+      return reportSyncError(
+        new Error('Cloud data is not loaded. Retry after synchronization is available.'),
+        'service'
+      );
     }
     try {
       const legacyData = readLegacyLocalData();
@@ -605,16 +719,20 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       }
       try {
         const data = await loadFacilityData(facilityId);
+        recordSyncSuccess();
         setRecords(data.records);
         setDiagnoses(data.diagnoses);
       } catch (error) {
-        result.refreshError = error.message || 'Imported data, but could not refresh the current view.';
+        result.refreshError = recordSyncFailure(
+          error,
+          'Imported data, but could not refresh the current view.'
+        ).error;
       }
       return { ok: true, result };
     } catch (error) {
       return reportSyncError(error);
     }
-  }, [facilityId, remote, reportSyncError, syncStatus]);
+  }, [facilityId, recordSyncFailure, recordSyncSuccess, remote, reportSyncError, syncStatus]);
 
   const loadDemoData = useCallback(async (deletePassword) => {
     const period = currentEthiopianReportingPeriod();
@@ -626,20 +744,25 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
         }
         const savedRecords = await Promise.all(demoRecords.map((record) => insertEncounter(facilityId, record)));
         setRecords((prev) => [...savedRecords, ...prev.filter((record) => !record.isDemo)]);
-        setSyncError('');
         try {
           await refreshFacilityData();
         } catch (refreshError) {
-          setSyncError(`Demo encounters saved, but the refreshed facility data could not be loaded: ${refreshError.message}`);
-          return { ok: true, refreshError: refreshError.message };
+          const failure = recordSyncFailure(
+            refreshError,
+            'Demo encounters saved, but facility data could not be refreshed.'
+          );
+          return { ok: true, refreshError: failure.error };
         }
       } catch (error) {
         const result = reportSyncError(error);
         try {
           await refreshFacilityData();
         } catch (refreshError) {
-          const message = `${result.error} Facility records could not be reloaded: ${refreshError.message}`;
-          setSyncError(message);
+          const failure = recordSyncFailure(
+            refreshError,
+            `${result.error} Facility records could not be reloaded.`
+          );
+          const message = failure.error;
           return { ok: false, error: message };
         }
         return result;
@@ -648,13 +771,12 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       setRecords((prev) => [...demoRecords, ...prev.filter((record) => !record.isDemo)]);
     }
     return { ok: true };
-  }, [facilityId, hasDemoRecords, refreshFacilityData, remote, reportSyncError, syncStatus]);
+  }, [facilityId, hasDemoRecords, recordSyncFailure, refreshFacilityData, remote, reportSyncError, syncStatus]);
 
   const clearDemoData = useCallback(async (deletePassword) => {
     if (remote) {
       try {
         await deleteFacilityEncounters(facilityId, true, deletePassword);
-        setSyncError('');
       } catch (error) {
         return reportSyncError(error);
       }
@@ -664,18 +786,20 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       try {
         await refreshFacilityData();
       } catch (refreshError) {
-        setSyncError(`Demo encounters deleted, but the refreshed facility data could not be loaded: ${refreshError.message}`);
-        return { ok: true, refreshError: refreshError.message };
+        const failure = recordSyncFailure(
+          refreshError,
+          'Demo encounters deleted, but facility data could not be refreshed.'
+        );
+        return { ok: true, refreshError: failure.error };
       }
     }
     return { ok: true };
-  }, [facilityId, refreshFacilityData, remote, reportSyncError, syncStatus]);
+  }, [facilityId, recordSyncFailure, refreshFacilityData, remote, reportSyncError, syncStatus]);
 
   const clearAllRecords = useCallback(async (deletePassword) => {
     if (remote) {
       try {
         await deleteFacilityEncounters(facilityId, false, deletePassword);
-        setSyncError('');
       } catch (error) {
         return reportSyncError(error);
       }
@@ -685,20 +809,23 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       try {
         await refreshFacilityData();
       } catch (refreshError) {
-        setSyncError(`Facility encounters deleted, but the refreshed facility data could not be loaded: ${refreshError.message}`);
-        return { ok: true, refreshError: refreshError.message };
+        const failure = recordSyncFailure(
+          refreshError,
+          'Facility encounters deleted, but facility data could not be refreshed.'
+        );
+        return { ok: true, refreshError: failure.error };
       }
     }
     return { ok: true };
-  }, [facilityId, refreshFacilityData, remote, reportSyncError, syncStatus]);
+  }, [facilityId, recordSyncFailure, refreshFacilityData, remote, reportSyncError, syncStatus]);
 
   const clearMonthlyDiagnosisCounts = useCallback(async (reportingYear, reportingMonth) => {
     if (!canManageFacility) {
       return { ok: false, error: 'Only facility owners and administrators can clear aggregate summaries.' };
     }
-    if (!Number.isInteger(Number(reportingYear)) || Number(reportingYear) < 1 || Number(reportingYear) > 9999
+    if (!isValidEthiopianReportingYear(reportingYear)
         || !Number.isInteger(Number(reportingMonth)) || Number(reportingMonth) < 1 || Number(reportingMonth) > 12) {
-      return { ok: false, error: 'Select a valid reporting year and month before clearing aggregate summaries.' };
+      return { ok: false, error: 'Select an Ethiopian reporting year of 2 or later and a valid month before clearing aggregate summaries.' };
     }
     try {
       if (remote) {
@@ -708,6 +835,7 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
           reportingMonth,
           aggregateCalendarReady ? 'ethiopian' : undefined
         );
+        recordSyncSuccess();
       }
       setMonthlyDiagnosisCounts((current) => current.filter((item) =>
         item.reportingCalendar === 'gregorian'
@@ -718,11 +846,14 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       setMonthlyDiagnosisCountsStatus('ready');
       return { ok: true };
     } catch (error) {
-      const message = getErrorMessage(error, 'Could not clear aggregate summaries for this reporting period.');
+      const { error: message } = recordSyncFailure(
+        error,
+        'Could not clear aggregate summaries for this reporting period.'
+      );
       setMonthlyDiagnosisCountsError(message);
       return { ok: false, error: message };
     }
-  }, [aggregateCalendarReady, canManageFacility, facilityId, remote]);
+  }, [aggregateCalendarReady, canManageFacility, facilityId, recordSyncFailure, recordSyncSuccess, remote]);
 
   const demoLoaded = hasDemoRecords;
 
@@ -746,6 +877,8 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       hasDemoRecords,
       syncStatus,
       syncError,
+      syncErrorKind,
+      syncRestored,
       isOnline,
       refreshDashboardData,
       addRecord,
@@ -764,7 +897,13 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       clearAllRecords,
       clearMonthlyDiagnosisCounts,
       generateMonthlyReport: (year, month, department) => generateMonthlyReport(records, year, month, monthlyDiagnosisCounts, diagnoses, department),
-      generateYearlyReport: (year) => generateYearlyReport(records, year, monthlyDiagnosisCounts, diagnoses),
+      generateYearlyReport: (year, department) => generateYearlyReport(
+        records,
+        year,
+        monthlyDiagnosisCounts,
+        diagnoses,
+        department
+      ),
       generateDashboardStats: (year, month) => generateDashboardStats(records, year, month, monthlyDiagnosisCounts, diagnoses),
     }),
     [
@@ -786,6 +925,8 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       hasDemoRecords,
       syncStatus,
       syncError,
+      syncErrorKind,
+      syncRestored,
       isOnline,
       refreshDashboardData,
       addRecord,

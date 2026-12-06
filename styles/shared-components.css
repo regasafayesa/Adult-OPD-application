@@ -9,59 +9,6 @@
   line-height: 1.5;
 }
 
-.aopd-account-email {
-  max-width: min(24vw, 17rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.aopd-account-role {
-  border: 1px solid #d9e9de;
-  border-radius: 999px;
-  padding: 0.3rem 0.6rem;
-  background: #f0f8f2;
-  color: #315c43;
-  font-size: 0.74rem;
-  font-weight: 750;
-  text-transform: capitalize;
-}
-
-.aopd-sidebar-foot p {
-  display: block;
-  color: #b9d7c7;
-  line-height: 1.55;
-}
-
-.aopd-sidebar-foot {
-  margin-top: auto;
-  padding: 1rem 0.35rem 0;
-  border-top: 1px solid rgba(235, 250, 240, 0.14);
-}
-
-.aopd-topbar-heading {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.85rem;
-}
-
-.aopd-topbar-mark {
-  display: grid;
-  width: 2.8rem;
-  height: 2.8rem;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid #d7eadf;
-  border-radius: 0.95rem;
-  background: linear-gradient(145deg, #eff9f2, #dff1e5);
-  color: var(--aopd-primary);
-  font-size: 0.76rem;
-  font-weight: 850;
-  letter-spacing: 0.04em;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-}
-
 .aopd-lede {
   margin: 0.35rem 0 0;
   color: var(--aopd-muted);
@@ -576,14 +523,6 @@
 
 @media (max-width: 760px) {
 
-  .aopd-account-email {
-    max-width: none;
-    flex: 1 1 12rem;
-  }
-}
-
-@media (max-width: 760px) {
-
   .aopd-toolbar {
     align-items: stretch;
   }
@@ -643,40 +582,6 @@
   display: grid;
   gap: 0.75rem;
   width: min(100%, 560px);
-}
-
-@media screen {
-
-  .aopd-sidebar-foot p {
-    color: #cbd5e1;
-    font-size: 0.82rem;
-  }
-}
-
-@media screen {
-
-  .aopd-sidebar-foot {
-    border-top-color: rgba(255, 255, 255, 0.12);
-  }
-}
-
-@media screen {
-
-  .aopd-topbar-mark {
-    border-color: #bfdbfe;
-    background: #eff6ff;
-    color: var(--aopd-primary);
-    box-shadow: none;
-  }
-}
-
-@media screen {
-
-  .aopd-account-role {
-    border-color: #dbeafe;
-    background: #eff6ff;
-    color: #1d4ed8;
-  }
 }
 
 @media screen {
@@ -1108,21 +1013,6 @@
 
 @media screen and (max-width: 760px) {
 
-  .aopd-topbar-heading {
-    gap: 0.6rem;
-  }
-}
-
-@media screen and (max-width: 760px) {
-
-  .aopd-topbar-mark {
-    width: 2.4rem;
-    height: 2.4rem;
-  }
-}
-
-@media screen and (max-width: 760px) {
-
   .aopd-filters {
     align-items: stretch;
     gap: 0.65rem;
@@ -1156,21 +1046,6 @@
   .aopd-table-wrap {
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
-  }
-}
-
-@media screen and (max-width: 480px) {
-
-  .aopd-topbar-heading {
-    flex: 1 1 calc(100% - 4rem);
-  }
-}
-
-@media screen and (max-width: 480px) {
-
-  .aopd-account-email {
-    min-width: 0;
-    flex: 1 1 100%;
   }
 }
 
@@ -1257,74 +1132,6 @@
     min-width: 76px;
 
   }
-
-@media screen {
-
-  .aopd-sidebar-foot p {
-
-    color: #c1ccdc;
-
-    font-size: 0.82rem;
-
-  }
-
-}
-
-@media screen {
-
-  .aopd-sidebar-foot {
-
-    border-top-color: rgba(255, 255, 255, 0.12);
-
-  }
-
-}
-
-@media screen {
-
-  .aopd-topbar-heading {
-
-    flex: 0 1 auto;
-
-    gap: 0.7rem;
-
-  }
-
-}
-
-@media screen {
-
-  .aopd-topbar-mark {
-
-    width: 2.55rem;
-
-    height: 2.55rem;
-
-    border-color: #d8e5f7;
-
-    border-radius: 9px;
-
-    background: #eff5ff;
-
-    color: var(--aopd-primary);
-
-  }
-
-}
-
-@media screen {
-
-  .aopd-account-role {
-
-    border-color: #dbe5f3;
-
-    background: #f1f5fb;
-
-    color: #344054;
-
-  }
-
-}
 
 @media screen {
 
@@ -1904,44 +1711,6 @@
 
 @media screen and (max-width: 760px) {
 
-  .aopd-topbar-heading {
-
-    flex: 1 1 15rem;
-
-    gap: 0.55rem;
-
-  }
-
-}
-
-@media screen and (max-width: 760px) {
-
-  .aopd-topbar-mark {
-
-    width: 2.3rem;
-
-    height: 2.3rem;
-
-  }
-
-}
-
-@media screen and (max-width: 760px) {
-
-  .aopd-account-email {
-
-    max-width: none;
-
-    min-width: 0;
-
-    flex: 1 1 12rem;
-
-  }
-
-}
-
-@media screen and (max-width: 760px) {
-
   .aopd-toolbar {
 
     align-items: stretch;
@@ -1991,26 +1760,6 @@
     overscroll-behavior-x: contain;
 
     -webkit-overflow-scrolling: touch;
-
-  }
-
-}
-
-@media screen and (max-width: 560px) {
-
-  .aopd-topbar-heading {
-
-    flex-basis: calc(100% - 4rem);
-
-  }
-
-}
-
-@media screen and (max-width: 560px) {
-
-  .aopd-account-email {
-
-    flex-basis: 100%;
 
   }
 
@@ -2087,18 +1836,6 @@
   .aopd-filter-grid {
 
     grid-template-columns: minmax(0, 1fr);
-
-  }
-
-}
-
-@media screen and (max-width: 360px) {
-
-  .aopd-account-role {
-
-    max-width: 100%;
-
-    overflow-wrap: anywhere;
 
   }
 

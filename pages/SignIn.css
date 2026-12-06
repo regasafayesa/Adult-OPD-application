@@ -1,0 +1,610 @@
+.aopd-auth-screen.aopd-signin-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100svh;
+  align-content: center;
+  justify-items: center;
+  overflow-x: hidden;
+  padding: clamp(0.75rem, 2.4vw, 2rem);
+  color: #102b56;
+  background:
+    radial-gradient(ellipse at 87% 14%, rgba(119, 190, 255, 0.22), transparent 32rem),
+    radial-gradient(ellipse at 10% 95%, rgba(61, 143, 226, 0.11), transparent 30rem),
+    linear-gradient(145deg, #f1f7ff 0%, #fbfdff 56%, #edf6ff 100%);
+}
+
+.aopd-signin-layout {
+  display: grid;
+  width: min(100%, 1360px);
+  min-height: min(720px, calc(100svh - 4rem));
+  grid-template-columns: minmax(0, 1.04fr) minmax(390px, 0.96fr);
+  align-items: stretch;
+  gap: clamp(0.75rem, 1.5vw, 1.2rem);
+}
+
+.aopd-signin-branding,
+.aopd-signin-form-card {
+  min-width: 0;
+  border: 1px solid rgba(198, 219, 239, 0.92);
+  border-radius: 24px;
+  box-shadow: 0 18px 48px rgba(13, 53, 96, 0.12);
+}
+
+.aopd-signin-branding {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+  align-items: center;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(1.4rem, 3.2vw, 2.8rem) clamp(1.35rem, 4vw, 3.5rem) 1.25rem;
+  background:
+    radial-gradient(ellipse at 84% 3%, rgba(20, 128, 226, 0.44), transparent 21rem),
+    linear-gradient(150deg, #073b79 0%, #064b97 60%, #073569 100%);
+  color: #fff;
+}
+
+.aopd-signin-branding::before,
+.aopd-signin-branding::after {
+  position: absolute;
+  right: -15%;
+  bottom: -11%;
+  left: -12%;
+  height: 23%;
+  border-radius: 50% 50% 0 0;
+  content: "";
+  pointer-events: none;
+}
+
+.aopd-signin-branding::before {
+  bottom: -13%;
+  background: #17bba4;
+  transform: rotate(-4deg);
+}
+
+.aopd-signin-branding::after {
+  bottom: -17%;
+  background: linear-gradient(90deg, #137ce3, #a6d9ff);
+  transform: rotate(3deg);
+}
+
+.aopd-signin-brand-lockup {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  text-align: center;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-login-health-mark {
+  display: grid;
+  width: 76px;
+  height: 76px;
+  place-items: center;
+  margin: 0 auto 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 26px rgba(0, 29, 68, 0.2);
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-login-health-mark svg {
+  width: 68px;
+  height: 68px;
+  fill: initial;
+  stroke: none;
+}
+
+.aopd-signin-overline {
+  margin: 0 0 0.42rem;
+  color: #b7dfff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+}
+
+.aopd-signin-brand-lockup h1 {
+  max-width: 22ch;
+  margin: 0 auto;
+  color: #fff;
+  font-size: clamp(1.65rem, 2.7vw, 2.35rem);
+  font-weight: 820;
+  letter-spacing: -0.035em;
+  line-height: 1.13;
+}
+
+.aopd-signin-brand-lockup h2 {
+  margin: 0.55rem 0 0;
+  color: #e4f2ff;
+  font-size: clamp(1rem, 1.7vw, 1.3rem);
+  font-weight: 700;
+}
+
+.aopd-signin-subtitle {
+  max-width: 40ch;
+  margin: 0.85rem auto 0;
+  border-top: 1px solid rgba(197, 226, 255, 0.28);
+  padding-top: 0.7rem;
+  color: #d3eaff;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.aopd-clinic-illustration {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  max-width: 600px;
+  max-height: 290px;
+  margin: 0.5rem auto;
+  border: 1px solid rgba(205, 235, 255, 0.35);
+  border-radius: 16px;
+  box-shadow: 0 12px 30px rgba(0, 25, 59, 0.2);
+}
+
+.aopd-signin-values {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+}
+
+.aopd-signin-values > div {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  color: #eff8ff;
+  font-size: 0.61rem;
+  line-height: 1.25;
+}
+
+.aopd-signin-values > div + div {
+  border-left: 1px solid rgba(213, 235, 255, 0.32);
+}
+
+.aopd-signin-values svg {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: #b8e3ff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.9;
+}
+
+.aopd-signin-values span,
+.aopd-signin-values strong {
+  display: block;
+}
+
+.aopd-signin-values strong {
+  margin-top: 0.08rem;
+  color: #cbe8ff;
+  font-size: 0.59rem;
+  font-weight: 650;
+}
+
+.aopd-signin-form-card {
+  display: flex;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: clamp(1.5rem, 3.8vw, 3.25rem);
+  background: rgba(255, 255, 255, 0.97);
+  text-align: center;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-signin-form-card > * {
+  width: min(100%, 530px);
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-form-heading h2 {
+  margin: 0;
+  color: #0a2d61;
+  font-size: clamp(2rem, 3.6vw, 3rem);
+  font-weight: 820;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-form-heading p {
+  margin: 0.55rem 0 1.15rem;
+  color: #526b87;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-form {
+  display: grid;
+  width: 100%;
+  gap: 0.5rem;
+  margin: 0;
+  text-align: left;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-form > label {
+  margin: 0.55rem 0 0;
+  color: #124378;
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-input-wrap {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 0.62rem;
+  border: 1px solid #c9dced;
+  border-radius: 10px;
+  padding: 0 0.75rem;
+  background: #fbfdff;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-input-wrap:focus-within {
+  border-color: #2780d4;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(39, 128, 212, 0.15);
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-input-wrap > svg {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: #387dbb;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-input-wrap input {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #17364f;
+  font-size: 0.92rem;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-input-wrap input::placeholder {
+  color: #8193a7;
+  opacity: 1;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-show-password {
+  display: grid;
+  width: 34px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #276db1;
+  cursor: pointer;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-show-password:hover:not(:disabled) {
+  background: #edf6ff;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-show-password svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-submit-wrap {
+  position: relative;
+  width: 100%;
+  margin-top: 0.72rem;
+  padding: 0;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-button {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  width: 100%;
+  min-height: 54px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  overflow: visible;
+  border: 1px solid #0755a6;
+  border-radius: 10px;
+  padding: 0.7rem 1rem;
+  isolation: auto;
+  background: linear-gradient(110deg, #06498f, #075cb6);
+  box-shadow: 0 7px 17px rgba(5, 75, 151, 0.2);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 780;
+  cursor: pointer;
+  transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-button::before,
+.aopd-auth-screen.aopd-signin-page .aopd-auth-button::after,
+.aopd-auth-screen.aopd-signin-page .aopd-auth-button-glow {
+  display: none;
+  content: none;
+  animation: none;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-button:hover:not(:disabled) {
+  border-color: #043f80;
+  background: linear-gradient(110deg, #053d7e, #064fa1);
+  box-shadow: 0 9px 22px rgba(5, 75, 151, 0.26);
+  transform: translateY(-1px);
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-button:disabled {
+  cursor: wait;
+  opacity: 0.75;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-button:focus-visible,
+.aopd-auth-screen.aopd-signin-page .aopd-auth-show-password:focus-visible,
+.aopd-auth-screen.aopd-signin-page .aopd-auth-text-link:focus-visible {
+  outline: 3px solid rgba(27, 119, 210, 0.45);
+  outline-offset: 3px;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: aopd-spin 700ms linear infinite;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-form-links {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.8rem;
+  margin-top: 0.38rem;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-text-link {
+  min-height: 38px;
+  border: 0;
+  padding: 0.35rem 0;
+  background: transparent;
+  color: #1267bd;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-text-link:hover:not(:disabled) {
+  color: #073f80;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-notice,
+.aopd-auth-screen.aopd-signin-page .aopd-auth-error {
+  width: 100%;
+  margin: 0.55rem 0;
+  border: 1px solid #c9dff2;
+  border-radius: 8px;
+  padding: 0.65rem 0.75rem;
+  background: #f2f8ff;
+  color: #24577f;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-error {
+  border-color: #f0caca;
+  background: #fff5f4;
+  color: #873939;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-login-trust-note {
+  display: flex;
+  min-height: 66px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  margin-top: 0.95rem;
+  border: 1px solid #d5e8fb;
+  border-radius: 11px;
+  padding: 0.58rem 0.75rem;
+  background: linear-gradient(100deg, #eaf4ff, #dceeff);
+  color: #143b69;
+  text-align: left;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-login-lock {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #0b70d1;
+  color: #fff;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-login-lock svg {
+  width: 25px;
+  height: 25px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.aopd-login-trust-note > span:last-child strong,
+.aopd-login-trust-note > span:last-child small {
+  display: block;
+}
+
+.aopd-login-trust-note > span:last-child strong {
+  font-size: 0.81rem;
+  font-weight: 800;
+}
+
+.aopd-login-trust-note > span:last-child small {
+  margin-top: 0.15rem;
+  color: #496988;
+  font-size: 0.65rem;
+}
+
+.aopd-auth-screen.aopd-signin-page .aopd-auth-admin-note {
+  margin: 0.65rem 0 0;
+  color: #657b91;
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .aopd-signin-layout {
+    width: min(100%, 680px);
+    min-height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aopd-signin-branding {
+    min-height: 430px;
+    padding: 1.35rem 1.5rem 1.1rem;
+  }
+
+  .aopd-auth-screen.aopd-signin-page .aopd-login-health-mark {
+    width: 60px;
+    height: 60px;
+  }
+
+  .aopd-auth-screen.aopd-signin-page .aopd-login-health-mark svg {
+    width: 54px;
+    height: 54px;
+  }
+
+  .aopd-clinic-illustration {
+    max-height: 190px;
+  }
+
+  .aopd-signin-brand-lockup h1 {
+    font-size: clamp(1.5rem, 4vw, 2rem);
+  }
+
+  .aopd-signin-form-card { padding: clamp(1.5rem, 5vw, 2.5rem); }
+}
+
+@media (max-width: 600px) {
+  .aopd-auth-screen.aopd-signin-page {
+    min-height: 100vh;
+    min-height: 100svh;
+    align-content: start;
+    padding: 0.75rem;
+  }
+
+  .aopd-signin-layout { width: 100%; gap: 0.65rem; }
+
+  .aopd-signin-branding {
+    min-height: auto;
+    border-radius: 17px;
+    padding: 1rem 1rem 0.95rem;
+  }
+
+  .aopd-signin-branding::before,
+  .aopd-signin-branding::after { display: none; }
+
+  .aopd-signin-brand-lockup {
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    column-gap: 0.7rem;
+    align-items: center;
+    text-align: left;
+  }
+
+  .aopd-auth-screen.aopd-signin-page .aopd-login-health-mark {
+    width: 44px;
+    height: 44px;
+    grid-row: span 3;
+    margin: 0;
+  }
+
+  .aopd-auth-screen.aopd-signin-page .aopd-login-health-mark svg { width: 40px; height: 40px; }
+  .aopd-signin-overline { margin: 0; font-size: 0.54rem; }
+  .aopd-signin-brand-lockup h1 { margin: 0; font-size: 1.05rem; }
+  .aopd-signin-brand-lockup h2 { margin: 0.1rem 0 0; font-size: 0.76rem; }
+  .aopd-signin-subtitle { display: none; }
+  .aopd-clinic-illustration,
+  .aopd-signin-values { display: none; }
+
+  .aopd-signin-form-card {
+    border-radius: 17px;
+    padding: 1.25rem 1rem;
+  }
+
+  .aopd-auth-screen.aopd-signin-page .aopd-auth-form-heading h2 {
+    font-size: clamp(1.7rem, 8vw, 2.15rem);
+  }
+
+  .aopd-auth-screen.aopd-signin-page .aopd-auth-form-heading p {
+    margin-bottom: 0.75rem;
+    font-size: 0.84rem;
+  }
+
+  .aopd-auth-screen.aopd-signin-page .aopd-auth-input-wrap {
+    min-height: 49px;
+    border-radius: 9px;
+  }
+
+  .aopd-auth-screen.aopd-signin-page .aopd-auth-input-wrap input { min-height: 47px; }
+  .aopd-auth-screen.aopd-signin-page .aopd-auth-button { min-height: 49px; }
+  .aopd-auth-screen.aopd-signin-page .aopd-login-trust-note { min-height: 58px; margin-top: 0.7rem; }
+}
+
+@media (max-width: 360px) {
+  .aopd-auth-screen.aopd-signin-page { padding: 0.5rem; }
+  .aopd-signin-brand-lockup h1 { font-size: 0.95rem; }
+  .aopd-signin-brand-lockup h2 { font-size: 0.7rem; }
+  .aopd-auth-screen.aopd-signin-page .aopd-auth-form-links { justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aopd-signin-page *,
+  .aopd-signin-page *::before,
+  .aopd-signin-page *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

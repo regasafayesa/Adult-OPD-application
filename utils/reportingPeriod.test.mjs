@@ -6,6 +6,8 @@ import {
   currentEthiopianPeriod,
   currentEthiopianReportingPeriod,
   ethiopianDateToGregorianISO,
+  previousEthiopianReportingMonth,
+  previousEthiopianReportingPeriod,
 } from './ethiopianCalendar.js';
 
 test('assigns the 21st through 20th Ethiopian reporting months', () => {
@@ -58,6 +60,21 @@ test('uses the Addis Ababa Ethiopian date for the current reporting period', () 
   assert.deepEqual(currentEthiopianReportingPeriod(new Date('2026-12-10T12:00:00.000Z')), {
     year: 2019,
     month: 4,
+  });
+});
+
+test('selects the previous Ethiopian reporting month across year transitions', () => {
+  assert.deepEqual(previousEthiopianReportingPeriod(new Date('2026-09-10T12:00:00.000Z')), {
+    year: 2018,
+    month: 12,
+  });
+  assert.deepEqual(previousEthiopianReportingPeriod(new Date('2026-11-15T12:00:00.000Z')), {
+    year: 2019,
+    month: 2,
+  });
+  assert.deepEqual(previousEthiopianReportingMonth(2019, 1), {
+    year: 2018,
+    month: 12,
   });
 });
 

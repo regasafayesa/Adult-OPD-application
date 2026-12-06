@@ -129,6 +129,8 @@ create table public.facility_settings (
   reporting_year integer not null check (reporting_year between 1 and 9999),
   responsible_person_name text not null default '',
   position text not null default '',
+  monthly_pdf_color text not null default '#000000'
+    check (monthly_pdf_color ~ '^#[0-9A-Fa-f]{6}$'),
   demo_loaded boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -328,7 +330,10 @@ stable
 security definer
 set search_path = pg_catalog, public, auth
 as $$
-  select public.is_facility_member(requested_facility_id);
+  select public.has_facility_role(
+    requested_facility_id,
+    array['owner', 'admin']::text[]
+  );
 $$;
 
 create function public.can_write_encounters(requested_facility_id uuid)
@@ -338,7 +343,10 @@ stable
 security definer
 set search_path = pg_catalog, public, auth
 as $$
-  select public.is_facility_member(requested_facility_id);
+  select public.has_facility_role(
+    requested_facility_id,
+    array['owner', 'admin', 'data_entry']::text[]
+  );
 $$;
 
 create function public.set_updated_at()

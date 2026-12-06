@@ -133,6 +133,13 @@ test('accepts twelve reporting months and rejects Pagume or invalid periods', ()
     diagnoses,
     reportingYear: 2026,
   }).errors.reportingYear);
+  assert.equal(validateMonthlyDiagnosisCount(makeEntry({ reportingYear: 1 }), {
+    diagnoses,
+  }).errors.reportingYear, 'Ethiopian reporting year must be 2 or later.');
+  assert.equal(validateMonthlyDiagnosisCount(makeEntry({
+    reportingYear: 1,
+    reportingCalendar: 'gregorian',
+  }), { diagnoses }).errors.reportingYear, undefined);
   assert.ok(validateMonthlyDiagnosisCount(makeEntry({ diagnosisId: 'inactive' }), {
     diagnoses,
     reportingYear: 2026,

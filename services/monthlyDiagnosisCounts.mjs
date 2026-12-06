@@ -1,4 +1,8 @@
 import { isDepartment, monthlyDiagnosisCountIdentity } from './departments.mjs';
+import {
+  isValidEthiopianReportingYear,
+  MIN_ETHIOPIAN_REPORTING_YEAR,
+} from '../utils/ethiopianCalendar.js';
 
 export const MONTHLY_DIAGNOSIS_AGE_GROUPS = [
   { key: 'below1', label: 'Below 1 year', femaleField: 'below1Female', maleField: 'below1Male' },
@@ -67,10 +71,18 @@ export function validateMonthlyDiagnosisCount(entry, { diagnoses = [] } = {}) {
   const errors = {};
 
   if (!isDepartment(entry.department)) errors.department = 'Select a department.';
-  if (!Number.isInteger(Number(entry.reportingYear))
-      || Number(entry.reportingYear) < 1
-      || Number(entry.reportingYear) > 9999) {
-    errors.reportingYear = 'Select a valid reporting year.';
+  const minimumReportingYear = entry.reportingCalendar === 'gregorian'
+    ? 1
+    : MIN_ETHIOPIAN_REPORTING_YEAR;
+  const validReportingYear = entry.reportingCalendar === 'gregorian'
+    ? Number.isInteger(Number(entry.reportingYear))
+      && Number(entry.reportingYear) >= minimumReportingYear
+      && Number(entry.reportingYear) <= 9999
+    : isValidEthiopianReportingYear(entry.reportingYear);
+  if (!validReportingYear) {
+    errors.reportingYear = entry.reportingCalendar === 'gregorian'
+      ? 'Select a valid reporting year.'
+      : `Ethiopian reporting year must be ${MIN_ETHIOPIAN_REPORTING_YEAR} or later.`;
   }
   if (!Number.isInteger(Number(entry.reportingMonth))
       || Number(entry.reportingMonth) < 1

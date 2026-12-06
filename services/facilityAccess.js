@@ -76,19 +76,33 @@ export async function acceptFacilityInvitation(invitationId) {
 
 export async function listFacilityMembers(facilityId) {
   assertSupabase();
-  return unwrap(await supabase.rpc('list_facility_members', {
+  return unwrap(await supabase.rpc('list_facility_member_directory', {
     p_facility_id: facilityId,
   }));
 }
 
 export async function listFacilityInvitations(facilityId) {
   assertSupabase();
-  return unwrap(await supabase
-    .from('facility_invitations')
-    .select('id, email, role, status, created_at')
-    .eq('facility_id', facilityId)
-    .eq('status', 'pending')
-    .order('created_at'));
+  return unwrap(await supabase.rpc('list_facility_invitations', {
+    p_facility_id: facilityId,
+  }));
+}
+
+export async function listFacilityMemberActivity(facilityId) {
+  assertSupabase();
+  return unwrap(await supabase.rpc('list_facility_member_activity', {
+    p_facility_id: facilityId,
+    p_limit: 50,
+  }));
+}
+
+export async function changeFacilityMemberRole(facilityId, userId, role) {
+  assertSupabase();
+  return unwrap(await supabase.rpc('change_facility_member_role', {
+    p_facility_id: facilityId,
+    p_user_id: userId,
+    p_role: role,
+  }));
 }
 
 export async function inviteFacilityMember(facilityId, email, role) {

@@ -14,6 +14,8 @@ import YearlyReport from './pages/YearlyReport';
 import FacilityAccess, { PlatformAdminRequests } from './pages/FacilityAccess';
 import FacilityMembers from './pages/FacilityMembers';
 import Help from './pages/Help';
+import PictReporting from './pages/PictReporting';
+import MonthlyScreening from './pages/MonthlyScreening';
 import { isPlatformAdmin } from './services/facilityAccess';
 import { supabase, supabaseConfigError } from './services/supabase';
 import './styles/auth.css';
@@ -199,7 +201,7 @@ function AuthGate() {
       const facilityIds = memberships.map(({ facility_id: facilityId }) => facilityId);
       const { data: settingsRows, error: settingsError } = await supabase
         .from('facility_settings')
-        .select('facility_id, health_center_name, region, zone, woreda, reporting_year, responsible_person_name, position')
+        .select('facility_id, health_center_name, region, zone, woreda, reporting_year, responsible_person_name, position, monthly_pdf_color')
         .in('facility_id', facilityIds);
 
       if (settingsError) {
@@ -223,6 +225,7 @@ function AuthGate() {
             reportingYear: facilitySettings.reporting_year,
             responsiblePersonName: facilitySettings.responsible_person_name,
             position: facilitySettings.position,
+            monthlyPdfColor: facilitySettings.monthly_pdf_color || '#000000',
           },
         };
       });
@@ -273,7 +276,7 @@ function AuthGate() {
   if (import.meta.env.DEV && (!supabase || import.meta.env.VITE_LOCAL_DEMO_MODE === 'true')) {
     return (
       <AdultOpdProvider>
-        <AdultOpdRoutes role="local demo" userEmail="Local demo" isLocalDemo />
+        <AdultOpdRoutes role="local demo" userEmail="Local demo" userName="Local demo" isLocalDemo />
       </AdultOpdProvider>
     );
   }
@@ -392,6 +395,13 @@ function AuthGate() {
         facilityId={access.facilityId}
         role={access.role}
         userEmail={session.user.email}
+        userName={
+          typeof session.user.user_metadata?.full_name === 'string'
+            ? session.user.user_metadata.full_name
+            : typeof session.user.user_metadata?.name === 'string'
+              ? session.user.user_metadata.name
+              : ''
+        }
         onSignOut={handleSignOut}
         isPlatformAdmin={access.isPlatformAdmin}
         facilities={access.facilities}
@@ -433,13 +443,22 @@ function AdultOpdRoutes({
   facilityId,
   role,
   userEmail,
+  userName,
   onSignOut,
   isPlatformAdmin = false,
   facilities = [],
   onFacilityChange,
   isLocalDemo = false,
 }) {
-  const { hasDemoRecords, settings, syncStatus, syncError, isOnline } = useAdultOpd();
+  const {
+    hasDemoRecords,
+    settings,
+    syncStatus,
+    syncError,
+    syncErrorKind,
+    syncRestored,
+    isOnline,
+  } = useAdultOpd();
 
   if (syncStatus === 'loading') {
     return <LoadingScreen message="Loading records shared by your facility." />;
@@ -456,9 +475,12 @@ function AdultOpdRoutes({
       role={role}
       isPlatformAdmin={isPlatformAdmin}
       userEmail={userEmail}
+      userName={userName}
       onSignOut={onSignOut}
       isLocalDemo={isLocalDemo}
       syncError={syncError}
+      syncErrorKind={syncErrorKind}
+      syncRestored={syncRestored}
       isOnline={isOnline}
     >
       <Routes>
@@ -470,10 +492,17 @@ function AdultOpdRoutes({
         <Route path="/adult-opd/records" element={<PatientRecords />} />
         <Route path="/adult-opd/monthly" element={<MonthlyReport />} />
         <Route path="/adult-opd/yearly" element={<YearlyReport />} />
+        <Route path="/adult-opd/pict" element={<PictReporting />} />
+        <Route
+          path="/adult-opd/screening"
+          element={['owner', 'admin', 'data_entry', 'viewer'].includes(role)
+            ? <MonthlyScreening />
+            : <Navigate to="/adult-opd" replace />}
+        />
         <Route path="/adult-opd/diagnoses" element={<Diagnoses />} />
         <Route path="/adult-opd/settings" element={<Settings />} />
         <Route path="/adult-opd/help" element={<Help />} />
-        <Route path="/adult-opd/members" element={role === 'owner' || role === 'admin' ? <FacilityMembers /> : <Navigate to="/adult-opd" replace />} />
+        <Route path="/adult-opd/members" element={role === 'owner' || role === 'admin' ? <FacilityMembers userEmail={userEmail} /> : <Navigate to="/adult-opd" replace />} />
         <Route path="/adult-opd/platform-admin" element={isPlatformAdmin ? <PlatformAdminRequests /> : <Navigate to="/adult-opd" replace />} />
         <Route path="*" element={<Navigate to="/adult-opd" replace />} />
       </Routes>

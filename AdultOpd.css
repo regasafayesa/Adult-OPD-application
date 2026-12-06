@@ -160,58 +160,6 @@ button:disabled {
   }
 }
 
-/* Respect reduced-motion preferences */
-
-/* Login page */
-
-@media screen {
-  :root {
-    color-scheme: light;
-    --aopd-bg: #f8fafc;
-    --aopd-ink: #1e293b;
-    --aopd-muted: #64748b;
-    --aopd-line: #e2e8f0;
-    --aopd-primary: #2563eb;
-    --aopd-primary-hover: #1d4ed8;
-    --aopd-accent: #0f172a;
-    --aopd-warn: #b45309;
-    --aopd-card: #fff;
-    --aopd-deep: #0f172a;
-    --aopd-mint: #eff6ff;
-    --aopd-coral: #fff7ed;
-    --aopd-gold: #fef3c7;
-    --aopd-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.04);
-    --aopd-shadow-hover: 0 8px 24px rgba(15, 23, 42, 0.09);
-    --aopd-radius: 12px;
-    --aopd-focus: 0 0 0 3px rgba(37, 99, 235, 0.18);
-  }
-
-  body {
-    background: var(--aopd-bg);
-    color: var(--aopd-ink);
-  }
-
-  button:focus-visible,
-  a:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible {
-    outline: 3px solid rgba(37, 99, 235, 0.58);
-    outline-offset: 3px;
-  }
-}
-
-@media screen and (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-  }
-}
-
 /* Shared application polish and responsive layout refinements. */
 
 @media screen {

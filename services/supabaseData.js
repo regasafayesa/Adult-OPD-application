@@ -411,9 +411,10 @@ export async function updateFacilitySettings(facilityId, settings) {
       reporting_year: settings.reportingYear,
       responsible_person_name: settings.responsiblePersonName,
       position: settings.position,
+      monthly_pdf_color: settings.monthlyPdfColor || '#000000',
     })
     .eq('facility_id', facilityId)
-    .select('health_center_name, region, zone, woreda, reporting_year, responsible_person_name, position')
+    .select('health_center_name, region, zone, woreda, reporting_year, responsible_person_name, position, monthly_pdf_color')
     .single());
   return data;
 }

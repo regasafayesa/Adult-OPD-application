@@ -100,6 +100,30 @@ test('department-scoped reports include only matching encounters and aggregate c
   assert.equal(allDepartmentsReport.department, 'ALL_DEPARTMENTS');
 });
 
+test('yearly department filter scopes both encounter and registration-book totals', () => {
+  const records = DEPARTMENTS.map(({ id }, index) => ({
+    date: REPORT_DATE,
+    age: 30,
+    sex: 'Male',
+    diagnosis: 'Typhoid fever',
+    diagnosisId: 'official:esv1-1A07',
+    diagnosisCode: '1A07',
+    department: id,
+  }));
+  const summaries = DEPARTMENTS.map(({ id }, index) => aggregate({
+    id: `yearly-aggregate-${id}`,
+    department: id,
+    years30To64Female: String(index + 1),
+  }));
+
+  const report = generateYearlyReport(records, REPORT_YEAR, summaries, [], 'EMERGENCY');
+
+  assert.equal(report.yearTotal.total, 3);
+  assert.equal(report.encounterYearTotal.total, 1);
+  assert.equal(report.aggregate.overall.total, 2);
+  assert.equal(report.diagnoses['Typhoid fever'].total, 3);
+});
+
 test('merges aggregate and encounter counts into one canonical diagnosis row across all cells', () => {
   const encounter = {
     date: REPORT_DATE,

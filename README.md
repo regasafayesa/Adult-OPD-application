@@ -51,10 +51,22 @@ sensitive health information even when names are not collected.
    least 8 characters. The migration stores only a bcrypt hash, blocks direct
    client-side encounter deletes, and requires the password for every cloud
    encounter deletion. Existing encounters are unchanged.
-   Do not rerun the initial schema migration. Every provisioned facility member
-   can manage that facility's records, settings, and unofficial diagnosis
-   entries; approved diagnosis catalog entries and membership administration
-   remain restricted to trusted operators.
+   To save the default monthly PDF color with the existing facility settings,
+   review and apply `supabase/migrations/20261205_settings_pdf_color.sql`
+   after the facility settings and authorization schema are in place. This
+   additive migration adds one validated color column to the existing
+   `facility_settings` table; existing facilities retain the black default.
+   Review and apply
+   `supabase/migrations/20261205_facility_member_management.sql` after the
+   20261022 facility authorization migration. It adds invitation expiration
+   for new invitations, protected member-role and directory/activity RPCs,
+   and an append-only membership audit log. Existing memberships are not
+   modified. Invitations created before this migration have no expiry and
+   remain valid.
+   Do not rerun the initial schema migration. Facility owners and
+   administrators can modify facility settings and membership; other roles
+   receive read-only settings access. Encounter access follows the assigned
+   facility role and database policies.
 4. In the Supabase project API settings, copy the project URL and publishable
    key. Never use a `service_role` key in the browser app.
 5. Import this repository into Vercel. The included `vercel.json` configures
@@ -84,6 +96,7 @@ are installed from the committed `package-lock.json`.
 
 ## Local development
 
+Use Node.js 22 or newer. The included `.nvmrc` selects the Node.js 22 line.
 To try the interface locally without Supabase, install dependencies and start
 Vite. When Supabase is not configured, development builds open in local demo
 mode; changes are temporary, are not saved to browser storage, and are not
@@ -224,6 +237,21 @@ summaries; viewers can only read them.
 Clearing encounters does not delete registration-book summaries. Facility
 owners and administrators can clear saved aggregate summaries for a selected
 reporting period from Patient Records under Saved aggregate summaries.
+
+The **Hypertension & Diabetes Screening** page stores monthly counts separately
+from Adult OPD encounters. Select an Ethiopian reporting month, enter the six
+official indicators for Male and Female across the four age groups, then save
+the report to the active facility. Enter a non-negative whole-number count for
+each age group and sex.
+Facility viewers can review saved reports, while owners, administrators, and
+data-entry users can save and update them. Apply
+`supabase/migrations/20261206_monthly_screening_reports.sql`,
+`supabase/migrations/20261207_monthly_screening_counts_only.sql`, and
+`supabase/migrations/20261208_monthly_screening_save_rpc_ambiguity.sql` in that
+order in the intended Supabase project's SQL Editor. The second migration
+removes the old tally-mark column, if present, while preserving numeric counts
+and report rows. The third resolves a save-function name ambiguity. The app
+does not apply database migrations automatically.
 
 The ESV-1 catalog is shared through `public.official_diagnoses`; facility
 custom diagnoses remain isolated in `public.diagnoses`. Authorized facility

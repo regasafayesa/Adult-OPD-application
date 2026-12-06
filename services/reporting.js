@@ -115,8 +115,10 @@ export function generateMonthlyAggregateReport(summaries, year, month, departmen
   };
 }
 
-export function generateYearlyAggregateReport(summaries, year) {
-  const matchingSummaries = uniqueMonthlySummaries(summaries, year);
+export function generateYearlyAggregateReport(summaries, year, department) {
+  const matchingSummaries = uniqueMonthlySummaries(summaries, year)
+    .filter((summary) => department === undefined
+      || matchesDepartmentSelection(summary.department, department));
   const months = ETHIOPIAN_REPORTING_MONTH_NAMES.map((monthName, index) => {
     const report = generateMonthlyAggregateReport(matchingSummaries, year, index + 1);
     return {
@@ -445,10 +447,28 @@ export function generateMonthlyReport(records, year, month, aggregateSummaries =
   return report;
 }
 
-export function generateYearlyReport(records, year, aggregateSummaries = [], diagnosisCatalog = []) {
-  const yearRecords = recordsForYear(records, year);
+export function generateYearlyReport(records, year, aggregateSummaries = [], diagnosisCatalog = [], department) {
+  if (department !== undefined && !isDepartmentSelection(department)) {
+    throw new TypeError('Select a valid department for the yearly report.');
+  }
+  const departmentRecords = department === undefined
+    ? records
+    : records.filter((record) => matchesDepartmentSelection(record.department, department));
+  const departmentSummaries = department === undefined
+    ? aggregateSummaries
+    : aggregateSummaries.filter((summary) =>
+      matchesDepartmentSelection(summary.department, department)
+    );
+  const yearRecords = recordsForYear(departmentRecords, year);
   const monthlyReports = ETHIOPIAN_REPORTING_MONTH_NAMES.map((_, index) => {
-    return generateMonthlyReport(records, year, index + 1, aggregateSummaries, diagnosisCatalog);
+    return generateMonthlyReport(
+      departmentRecords,
+      year,
+      index + 1,
+      departmentSummaries,
+      diagnosisCatalog,
+      department
+    );
   });
   const months = monthlyReports.map((monthly, index) => ({
     month: ETHIOPIAN_REPORTING_MONTH_NAMES[index],
@@ -551,7 +571,7 @@ export function generateYearlyReport(records, year, aggregateSummaries = [], dia
           ? []
           : ['Individual encounter total does not match OPD records for the selected year.'],
     },
-    aggregate: generateYearlyAggregateReport(aggregateSummaries, year),
+    aggregate: generateYearlyAggregateReport(departmentSummaries, year, department),
   };
 }
 

@@ -17,6 +17,14 @@ export const ETHIOPIAN_MONTH_NAMES = [
 ];
 
 export const ETHIOPIAN_REPORTING_MONTH_NAMES = ETHIOPIAN_MONTH_NAMES.slice(0, 12);
+export const MIN_ETHIOPIAN_REPORTING_YEAR = 2;
+
+export function isValidEthiopianReportingYear(year) {
+  const numericYear = Number(year);
+  return Number.isInteger(numericYear)
+    && numericYear >= MIN_ETHIOPIAN_REPORTING_YEAR
+    && numericYear <= 9999;
+}
 
 const ETHIOPIAN_TIME_ZONE = 'Africa/Addis_Ababa';
 const ETHIOPIAN_INTL_FORMATTER = new Intl.DateTimeFormat('en-u-ca-ethiopic-nu-latn', {
@@ -134,6 +142,24 @@ export function currentEthiopianReportingPeriod(value = new Date()) {
   };
 }
 
+export function previousEthiopianReportingPeriod(value = new Date()) {
+  const { year, month } = currentEthiopianReportingPeriod(value);
+  if (!year || !month) return { year: '', month: '' };
+  return previousEthiopianReportingMonth(year, month);
+}
+
+export function previousEthiopianReportingMonth(year, month) {
+  const numericYear = Number(year);
+  const numericMonth = Number(month);
+  if (!Number.isInteger(numericYear) || numericYear < 1
+      || !Number.isInteger(numericMonth) || numericMonth < 1 || numericMonth > 12) {
+    return { year: '', month: '' };
+  }
+  return numericMonth === 1
+    ? { year: numericYear - 1, month: 12 }
+    : { year: numericYear, month: numericMonth - 1 };
+}
+
 export function ethiopianReportingPeriod(value) {
   const date = getEthiopianDateParts(value);
   if (!date) {
@@ -198,7 +224,7 @@ function minISODate(dates) {
 export function getEthiopianReportingPeriodBounds(filters) {
   const year = Number(filters.year);
   const month = Number(filters.month);
-  if (!Number.isInteger(year) || year < 2 || year > 9999
+  if (!isValidEthiopianReportingYear(year)
       || !Number.isInteger(month) || month < 1 || month > 12) {
     return null;
   }

@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS = {
   reportingYear: new Date().getFullYear(),
   responsiblePersonName: '',
   position: '',
+  monthlyPdfColor: '#000000',
 };
 
 export const STARTER_DIAGNOSES = [

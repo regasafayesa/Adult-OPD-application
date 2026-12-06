@@ -17,6 +17,7 @@ import {
   ethiopianDateToGregorianISO,
   getEthiopianReportingPeriodBounds,
   getEthiopianDateParts,
+  MIN_ETHIOPIAN_REPORTING_YEAR,
 } from '../utils/ethiopianCalendar';
 import { validateEncounter } from '../utils/validation';
 import {
@@ -49,21 +50,16 @@ export default function PatientEntry({ editingRecord, onDone }) {
     addRecords,
     addRecord,
     updateRecord,
-    settings,
     canWriteEncounters,
     canWriteMonthlyDiagnosisCounts,
-    refreshDashboardData,
-    syncStatus,
-    isOnline,
   } = useAdultOpd();
   const [ethiopianDate, setEthiopianDate] = useState(() =>
     getInitialEthiopianDate(editingRecord?.date)
   );
   const initialPeriod = useMemo(() => currentEthiopianReportingPeriod(), []);
   const [reportingYear, setReportingYear] = useState(initialPeriod.year);
+  const [reportingYearError, setReportingYearError] = useState('');
   const [reportingMonth, setReportingMonth] = useState(initialPeriod.month);
-  const [lastUpdated, setLastUpdated] = useState(() => new Date());
-  const [refreshing, setRefreshing] = useState(false);
   const [form, setForm] = useState(
     editingRecord
       ? {
@@ -293,18 +289,6 @@ export default function PatientEntry({ editingRecord, onDone }) {
     }
   }
 
-  async function handleRefresh() {
-    setRefreshing(true);
-    try {
-      await refreshDashboardData();
-      setLastUpdated(new Date());
-    } catch {
-      // The application shell reports facility sync failures.
-    } finally {
-      setRefreshing(false);
-    }
-  }
-
   function clearPendingQueue() {
     setPendingRecords([]);
     setPendingAggregates([]);
@@ -327,59 +311,6 @@ export default function PatientEntry({ editingRecord, onDone }) {
 
   return (
     <main className="aopd-page aopd-entry-page">
-      <header className="entry-workspace-header">
-        <div className="entry-brand">
-          <span className="entry-brand-mark" aria-hidden="true"><EntryMedicalIcon /></span>
-          <span>
-            <small>OPD MONTHLY REPORTING SYSTEM</small>
-            <strong>{settings.healthCenterName || 'Buta Bedaso Health Center'}</strong>
-          </span>
-        </div>
-        <div className="entry-header-controls">
-          <label>
-            Ethiopian year
-            <input
-              type="number"
-              min="2"
-              max="9999"
-              value={reportingYear}
-              disabled={saving || pendingAggregates.length > 0}
-              onChange={(event) => setReportingYear(event.target.value === '' ? '' : Number(event.target.value))}
-            />
-          </label>
-          <label>
-            Ethiopian month
-            <select value={reportingMonth} disabled={saving || pendingAggregates.length > 0} onChange={(event) => setReportingMonth(Number(event.target.value))}>
-              {ETHIOPIAN_REPORTING_MONTH_NAMES.map((name, index) => (
-                <option key={name} value={index + 1}>{name}</option>
-              ))}
-            </select>
-          </label>
-          <div className="entry-reporting-period">
-            <CalendarEntryIcon />
-            <span><small>Reporting period</small><strong>{reportingRange}</strong></span>
-          </div>
-          <div className="entry-last-updated">
-            <span className={`entry-online-dot${isOnline ? '' : ' is-offline'}`} />
-            <span><small>Last updated</small><strong>{lastUpdated.toLocaleString('en-ET', {
-              day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
-            })}</strong></span>
-          </div>
-          <button type="button" className="entry-refresh" onClick={handleRefresh} disabled={refreshing || syncStatus === 'loading'}>
-            <RefreshEntryIcon /> {refreshing ? 'Refreshing…' : 'Refresh'}
-          </button>
-          {canWriteEncounters && (
-            <Link
-              className="entry-new-shortcut"
-              to="/adult-opd/entry"
-              onClick={() => ageRef.current?.focus()}
-            >
-              + New Encounter
-            </Link>
-          )}
-        </div>
-      </header>
-
       <section className="entry-hero">
         <div className="entry-hero-copy">
           <span className="entry-hero-icon" aria-hidden="true"><PatientGroupIcon /></span>
@@ -387,6 +318,15 @@ export default function PatientEntry({ editingRecord, onDone }) {
             <span className="entry-hero-kicker">PATIENT CARE • DATA ENTRY</span>
             <h1>{editingRecord ? 'Edit OPD encounter' : 'Patient Entry'}</h1>
             <p>Record each OPD encounter once. Age group and OPD category are calculated automatically.</p>
+            {canWriteEncounters && (
+              <Link
+                className="entry-new-shortcut"
+                to="/adult-opd/entry"
+                onClick={() => ageRef.current?.focus()}
+              >
+                + New Encounter
+              </Link>
+            )}
           </span>
         </div>
         <div className="entry-hero-visual" aria-hidden="true">
@@ -495,6 +435,49 @@ export default function PatientEntry({ editingRecord, onDone }) {
             <span className="entry-panel-icon" aria-hidden="true"><BookIcon /></span>
             <span><h2>Registration-book counts</h2><p>{departmentLabel(selectedDepartment) || 'Select a department'} · Monthly totals by diagnosis, age group, and sex</p></span>
           </div>
+          <div className="entry-period-controls">
+            <label>
+              Ethiopian year
+              <input
+                type="number"
+                min={MIN_ETHIOPIAN_REPORTING_YEAR}
+                max="9999"
+                value={reportingYear}
+                disabled={saving || pendingAggregates.length > 0}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === '') {
+                    setReportingYear('');
+                    setReportingYearError(`Ethiopian reporting year must be ${MIN_ETHIOPIAN_REPORTING_YEAR} or later.`);
+                    return;
+                  }
+                  const nextYear = Number(value);
+                  if (!Number.isInteger(nextYear)
+                      || nextYear < MIN_ETHIOPIAN_REPORTING_YEAR
+                      || nextYear > 9999) {
+                    setReportingYearError(`Ethiopian reporting year must be ${MIN_ETHIOPIAN_REPORTING_YEAR} or later.`);
+                    return;
+                  }
+                  setReportingYear(nextYear);
+                  setReportingYearError('');
+                }}
+              />
+            </label>
+            <label>
+              Ethiopian month
+              <select
+                value={reportingMonth}
+                disabled={saving || pendingAggregates.length > 0}
+                onChange={(event) => setReportingMonth(Number(event.target.value))}
+              >
+                {ETHIOPIAN_REPORTING_MONTH_NAMES.map((name, index) => (
+                  <option key={name} value={index + 1}>{name}</option>
+                ))}
+              </select>
+            </label>
+            <span className="entry-period-range">Reporting period: <strong>{reportingRange}</strong></span>
+          </div>
+          {reportingYearError && <p className="aopd-error" role="alert">{reportingYearError}</p>}
           <AggregateEntry
             ref={aggregateRef}
             embedded
@@ -508,7 +491,12 @@ export default function PatientEntry({ editingRecord, onDone }) {
             department={selectedDepartment}
             onDepartmentChange={chooseDepartment}
             onReportingPeriodChange={({ year: nextYear, month: nextMonth }) => {
+              if (Number(nextYear) < MIN_ETHIOPIAN_REPORTING_YEAR) {
+                setReportingYearError(`Ethiopian reporting year must be ${MIN_ETHIOPIAN_REPORTING_YEAR} or later.`);
+                return;
+              }
               setReportingYear(nextYear);
+              setReportingYearError('');
               setReportingMonth(nextMonth);
             }}
           />
@@ -604,14 +592,6 @@ export default function PatientEntry({ editingRecord, onDone }) {
 
 function EntryMedicalIcon() {
   return <svg viewBox="0 0 40 40"><path d="M16 4h8v12h12v8H24v12h-8V24H4v-8h12z" /></svg>;
-}
-
-function CalendarEntryIcon() {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18" /></svg>;
-}
-
-function RefreshEntryIcon() {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5" /><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2" /></svg>;
 }
 
 function PatientGroupIcon() {

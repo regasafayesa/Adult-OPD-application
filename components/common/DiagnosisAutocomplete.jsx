@@ -6,6 +6,8 @@ export default function DiagnosisAutocomplete({
   diagnoses,
   value,
   onChange,
+  inputTitle,
+  showSelectedCode = true,
   inputRef,
   placeholder = 'Search diagnosis name or ESV-1 code',
   disabled = false,
@@ -72,6 +74,7 @@ export default function DiagnosisAutocomplete({
         ref={inputRef}
         type="text"
         value={value}
+        title={inputTitle || undefined}
         placeholder={placeholder}
         autoComplete="off"
         disabled={disabled}
@@ -114,7 +117,7 @@ export default function DiagnosisAutocomplete({
           ))}
         </ul>
       )}
-      {selectedDiagnosis?.code && !open && (
+      {showSelectedCode && selectedDiagnosis?.code && !open && (
         <span className="aopd-diagnosis-selected-code">ESV-1 {selectedDiagnosis.code}</span>
       )}
     </div>

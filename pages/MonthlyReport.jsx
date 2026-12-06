@@ -3,6 +3,7 @@ import { useAdultOpd } from '../context/AdultOpdContext';
 import {
   currentEthiopianReportingPeriod,
   ETHIOPIAN_REPORTING_MONTH_NAMES,
+  MIN_ETHIOPIAN_REPORTING_YEAR,
 } from '../utils/ethiopianCalendar';
 import TallyMarks from '../components/common/TallyMarks';
 import HelpHint from '../components/common/HelpHint';
@@ -34,12 +35,15 @@ export default function MonthlyReport() {
   } = useAdultOpd();
   const initialPeriod = currentEthiopianReportingPeriod();
   const [year, setYear] = useState(initialPeriod.year);
+  const [yearError, setYearError] = useState('');
   const [month, setMonth] = useState(initialPeriod.month);
   const [exportError, setExportError] = useState('');
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [exportFormat, setExportFormat] = useState('pdf');
-  const [pdfColorOption, setPdfColorOption] = useState('black');
-  const [customPdfColor, setCustomPdfColor] = useState('#2563EB');
+  const [pdfColorOption, setPdfColorOption] = useState(() => (
+    MONTHLY_PDF_COLOR_OPTIONS.find(({ color }) => color === settings.monthlyPdfColor)?.value || 'custom'
+  ));
+  const [customPdfColor, setCustomPdfColor] = useState(settings.monthlyPdfColor || '#000000');
   const [pdfDepartment, setPdfDepartment] = useState('');
   const [exportLoading, setExportLoading] = useState(false);
   const report = useMemo(() => generateMonthlyReport(year, month), [generateMonthlyReport, year, month]);
@@ -60,7 +64,10 @@ export default function MonthlyReport() {
   function openExportDialog() {
     setExportError('');
     setExportFormat('pdf');
-    setPdfColorOption('black');
+    const savedColor = settings.monthlyPdfColor || '#000000';
+    const savedOption = MONTHLY_PDF_COLOR_OPTIONS.find(({ color }) => color === savedColor);
+    setPdfColorOption(savedOption?.value || 'custom');
+    setCustomPdfColor(savedColor);
     setPdfDepartment('');
     setShowExportDialog(true);
   }
@@ -98,7 +105,23 @@ export default function MonthlyReport() {
         <div className="aopd-filters">
           <label>
             Ethiopian year
-            <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} />
+            <input
+              type="number"
+              min={MIN_ETHIOPIAN_REPORTING_YEAR}
+              max="9999"
+              value={year}
+              onChange={(event) => {
+                const nextYear = Number(event.target.value);
+                if (!Number.isInteger(nextYear)
+                    || nextYear < MIN_ETHIOPIAN_REPORTING_YEAR
+                    || nextYear > 9999) {
+                  setYearError(`Ethiopian reporting year must be ${MIN_ETHIOPIAN_REPORTING_YEAR} or later.`);
+                  return;
+                }
+                setYear(nextYear);
+                setYearError('');
+              }}
+            />
           </label>
           <label>
             Ethiopian month
@@ -121,6 +144,7 @@ export default function MonthlyReport() {
           </button>
         </div>
       </div>
+      {yearError && <p className="aopd-error no-print" role="alert">{yearError}</p>}
 
       {(syncStatus === 'loading' || monthlyDiagnosisCountsStatus === 'loading') && (
         <p className="aopd-alert no-print" role="status">Loading facility records. This report is not final yet.</p>
