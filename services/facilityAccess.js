@@ -18,7 +18,7 @@ export async function listMyFacilityRegistrations(userId) {
   assertSupabase();
   return unwrap(await supabase
     .from('facility_registration_requests')
-    .select('id, facility_name, facility_code, status, rejection_reason, created_at, reviewed_at')
+    .select('id, facility_name, facility_code, status, rejection_reason, reviewer_message, created_at, reviewed_at')
     .eq('requested_by', userId)
     .order('created_at', { ascending: false }));
 }
@@ -47,6 +47,30 @@ export async function listPendingFacilityRegistrations() {
     .order('created_at'));
 }
 
+export async function getPlatformApprovalSummary() {
+  assertSupabase();
+  const rows = unwrap(await supabase.rpc('get_platform_approval_summary'));
+  if (!Array.isArray(rows) || rows.length !== 1) {
+    throw new Error('The platform approval summary was not returned by Supabase.');
+  }
+  return rows[0];
+}
+
+export async function listPlatformFacilityRegistrations() {
+  assertSupabase();
+  return unwrap(await supabase.rpc('list_platform_facility_registration_requests'));
+}
+
+export async function listPlatformFacilityInvitations() {
+  assertSupabase();
+  return unwrap(await supabase.rpc('list_platform_facility_invitations'));
+}
+
+export async function listPlatformApprovalEvents() {
+  assertSupabase();
+  return unwrap(await supabase.rpc('list_platform_approval_events'));
+}
+
 export async function approveFacilityRegistration(requestId) {
   assertSupabase();
   return unwrap(await supabase.rpc('approve_facility_registration', {
@@ -59,6 +83,14 @@ export async function rejectFacilityRegistration(requestId, reason) {
   return unwrap(await supabase.rpc('reject_facility_registration', {
     p_request_id: requestId,
     p_reason: reason.trim(),
+  }));
+}
+
+export async function requestFacilityRegistrationInformation(requestId, message) {
+  assertSupabase();
+  return unwrap(await supabase.rpc('request_facility_registration_information', {
+    p_request_id: requestId,
+    p_message: message.trim(),
   }));
 }
 

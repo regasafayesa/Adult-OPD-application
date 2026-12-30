@@ -6,7 +6,7 @@ The app uses Supabase Auth and checks facility membership. Every signed-in
 facility member can view and manage that facility's encounters, diagnoses, and
 settings. Facility membership and role changes remain operator-only.
 Local demo mode is temporary and stores changes only in memory; refresh discards
-them. Cloud data does not by itself provide backups or audit history.
+them. Cloud data does not by itself provide backups or a complete audit history.
 
 **Do not use this deployment for real or identifiable patient data.** Before
 using real clinical data, the facility must review and validate the deployed
@@ -56,6 +56,12 @@ sensitive health information even when names are not collected.
    after the facility settings and authorization schema are in place. This
    additive migration adds one validated color column to the existing
    `facility_settings` table; existing facilities retain the black default.
+   To enable atomic bulk correction of existing encounter dates and its
+   administrator-visible correction history, review and apply
+   `supabase/migrations/20261211_bulk_encounter_date_corrections.sql` after the
+   facility authorization schema is in place. The operation updates only the
+   selected encounter IDs in one database transaction; date-based monthly,
+   daily, and dashboard reporting then reflects the corrected encounter dates.
    Review and apply
    `supabase/migrations/20261205_facility_member_management.sql` after the
    20261022 facility authorization migration. It adds invitation expiration

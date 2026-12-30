@@ -18,6 +18,7 @@ import {
 } from '../services/export';
 import {
   ALL_DEPARTMENTS,
+  DEPARTMENTS,
   PDF_DEPARTMENTS,
   departmentLabel,
 } from '../services/departments.mjs';
@@ -40,13 +41,16 @@ export default function MonthlyReport() {
   const [exportError, setExportError] = useState('');
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [exportFormat, setExportFormat] = useState('pdf');
+  const [department, setDepartment] = useState('');
   const [pdfColorOption, setPdfColorOption] = useState(() => (
     MONTHLY_PDF_COLOR_OPTIONS.find(({ color }) => color === settings.monthlyPdfColor)?.value || 'custom'
   ));
   const [customPdfColor, setCustomPdfColor] = useState(settings.monthlyPdfColor || '#000000');
-  const [pdfDepartment, setPdfDepartment] = useState('');
   const [exportLoading, setExportLoading] = useState(false);
-  const report = useMemo(() => generateMonthlyReport(year, month), [generateMonthlyReport, year, month]);
+  const report = useMemo(
+    () => generateMonthlyReport(year, month, department || undefined),
+    [department, generateMonthlyReport, year, month]
+  );
   const tallyRows = useMemo(() => buildMonthlyIctTallyRows(report), [report]);
   const pdfColor = pdfColorOption === 'custom'
     ? customPdfColor
@@ -68,7 +72,6 @@ export default function MonthlyReport() {
     const savedOption = MONTHLY_PDF_COLOR_OPTIONS.find(({ color }) => color === savedColor);
     setPdfColorOption(savedOption?.value || 'custom');
     setCustomPdfColor(savedColor);
-    setPdfDepartment('');
     setShowExportDialog(true);
   }
 
@@ -77,12 +80,7 @@ export default function MonthlyReport() {
       setExportError('');
       setExportLoading(true);
       if (exportFormat === 'pdf') {
-        if (!pdfDepartment) {
-          setExportError('Select a department before generating the PDF.');
-          return;
-        }
-        const departmentReport = generateMonthlyReport(year, month, pdfDepartment);
-        await exportMonthlyReportPdf(departmentReport, settings, pdfColor);
+        await exportMonthlyReportPdf(report, settings, pdfColor);
       } else {
         await exportMonthlyReportDocx(report, settings);
       }
@@ -130,6 +128,21 @@ export default function MonthlyReport() {
                 <option key={name} value={index + 1}>
                   {name}
                 </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Department
+            <select
+              value={department}
+              onChange={(event) => setDepartment(event.target.value)}
+              disabled={exportLoading}
+              aria-label="Monthly report department"
+            >
+              <option value="">All departments</option>
+              <option value={ALL_DEPARTMENTS}>All classified departments</option>
+              {DEPARTMENTS.map(({ id, label }) => (
+                <option key={id} value={id}>{label}</option>
               ))}
             </select>
           </label>
@@ -194,22 +207,26 @@ export default function MonthlyReport() {
                 <label className="aopd-export-department-option">
                   Select department
                   <select
-                    value={pdfDepartment}
-                    onChange={(event) => setPdfDepartment(event.target.value)}
-                    required
-                    aria-label="PDF report department"
+                    value={department}
+                    onChange={(event) => setDepartment(event.target.value)}
+                    aria-label="Monthly report department"
                   >
-                    <option value="">Choose a department</option>
+                    <option value="">All departments</option>
                     {PDF_DEPARTMENTS.map(({ id, label }) => (
                       <option key={id} value={id}>{label}</option>
                     ))}
                   </select>
                 </label>
-                {pdfDepartment && (
+                {department && (
                   <p className="aopd-export-department-note">
-                    This PDF will include {pdfDepartment === ALL_DEPARTMENTS
+                    This report will include {department === ALL_DEPARTMENTS
                       ? 'encounters and registration-book counts from all classified departments'
-                      : `${departmentLabel(pdfDepartment)} encounters and registration-book counts`}.
+                      : `${departmentLabel(department)} encounters and registration-book counts`}.
+                  </p>
+                )}
+                {!department && (
+                  <p className="aopd-export-department-note">
+                    This report includes all encounters and registration-book counts, including records without a department.
                   </p>
                 )}
               </fieldset>
@@ -282,8 +299,8 @@ export default function MonthlyReport() {
                 <div className="aopd-export-preview" aria-live="polite">
                   <span>Selected color preview</span>
                   <div className="aopd-export-preview-sample" style={{ '--export-preview': pdfColor }}>
-                    <strong>{pdfDepartment
-                      ? `${departmentLabel(pdfDepartment)} – ICT TALLY SHEET`
+                    <strong>{department
+                      ? `${departmentLabel(department)} – ICT TALLY SHEET`
                       : 'OPD – ICT TALLY SHEET'}</strong>
                     <span>MALE　 FEMALE　 TOTAL COUNT</span>
                     <span>||||/　 12　 ─────────</span>
@@ -312,7 +329,7 @@ export default function MonthlyReport() {
                 type="button"
                 className="aopd-btn"
                 onClick={handleExport}
-                disabled={exportLoading || (exportFormat === 'pdf' && !pdfDepartment)}
+                disabled={exportLoading}
               >
                 {exportLoading
                   ? 'Generating…'
@@ -325,7 +342,9 @@ export default function MonthlyReport() {
 
       <article className="aopd-report">
         <header className="aopd-report-header aopd-ict-header">
-          <h2>OPD – ICT TALLY SHEET</h2>
+          <h2>{report.department
+            ? `${departmentLabel(report.department)} – ICT TALLY SHEET`
+            : 'OPD – ICT TALLY SHEET'}</h2>
           <h3>{settings.healthCenterName || 'Health Center Name not set'}</h3>
           <p>
             {[settings.region && `Region: ${settings.region}`, settings.zone && `Zone: ${settings.zone}`, settings.woreda && `Woreda: ${settings.woreda}`]

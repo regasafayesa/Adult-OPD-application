@@ -282,7 +282,7 @@ const HELP_TOPICS = [
       {
         title: 'Upload a document',
         steps: [
-          'The scanner is available to authorized facility staff in cloud mode. Choose Individual Patient Registration or Monthly OPD Tally Sheet before selecting a file.',
+          'The scanner is available to authorized facility staff in cloud mode. Choose the department and Individual Patient Registration or Monthly OPD Tally Sheet before selecting a file.',
           'Upload a JPG, PNG, or PDF up to 10 MB, then choose Upload and recognize. Wait for processing to finish.',
           'Check the source preview against the extracted fields. Recognition can be uncertain, so correct every date, age, sex, diagnosis, and count that does not match the document.',
         ],
@@ -293,7 +293,8 @@ const HELP_TOPICS = [
         steps: [
           'For individual registrations, verify each encounter row and choose an active diagnosis. Add a missing row or remove an incorrect one.',
           'Correct invalid fields before importing. If potential duplicates are listed, compare them with Patient Records and confirm only if you intend to import them.',
-          'Confirm that you reviewed the source, then choose Accept and Import. Wait for the saved confirmation and resolve any partial-save message before retrying.',
+          'Check for a matching saved tally summary for the same department and Ethiopian reporting period. Reports add individual encounters and aggregate counts, so do not import the same visits through both sources.',
+          'Confirm that you reviewed the source, then choose Accept and Import. Saved rows are marked and excluded from retries; resolve any partial-save message before continuing.',
         ],
       },
       {
@@ -301,6 +302,7 @@ const HELP_TOPICS = [
         steps: [
           'Select the reporting month and year, then verify the diagnosis and each Female/Male age-band count against the source sheet.',
           'Correct invalid rows and review any difference between a registration-book total and the sum of its age/sex counts. Reconcile a matching saved diagnosis and month in Patient Entry under Registration-book counts before import.',
+          'Check for individual encounters already saved for the same department, reporting period, and diagnosis. Reports add the two sources; confirm only when the tally does not repeat those visits.',
           'Confirm that you reviewed the source, then choose Accept and Import. Wait for the saved confirmation.',
         ],
         note: 'Monthly tally imports create registration-book summaries. They are combined with eligible individual encounters in reports, so do not import the same cases through both sources.',
@@ -394,6 +396,7 @@ const HELP_TOPICS = [
         paragraphs: [
           'If your account belongs to more than one facility, choose the active facility in the application header. Reports and records then belong to that selected facility.',
           'Platform approvals are a separate route shown only to platform administrators. Facility registration and approvals are not ordinary facility-member controls.',
+          'The Platform Approval Access Requests tab lists existing facility invitations for review; it does not approve or change those invitations. Facility registration documents are not collected by the current registration form.',
         ],
       },
     ],

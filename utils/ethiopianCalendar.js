@@ -273,15 +273,19 @@ export function matchesEthiopianReportingYear(recordDate, year) {
 export function getEthiopianEncounterDateBounds(filters) {
   const lowerBounds = [];
   const upperBounds = [];
-  const year = Number(filters.year);
-  const month = Number(filters.month);
+  const dateFilter = filters.date && typeof filters.date === 'object'
+    ? filters.date
+    : {};
+  const year = Number(filters.year || dateFilter.year);
+  const month = Number(filters.month || dateFilter.month);
 
-  if (filters.year && Number.isInteger(year) && year > 0) {
+  if ((filters.year || dateFilter.year) && Number.isInteger(year) && year > 0) {
     lowerBounds.push(ethiopianDateToGregorianISO({ year, month: 1, day: 1 }));
     upperBounds.push(ethiopianDateToGregorianISO({ year: year + 1, month: 1, day: 1 }));
   }
 
-  if (filters.month && Number.isInteger(month) && month >= 1 && month <= 13 && filters.year
+  if ((filters.month || dateFilter.month) && Number.isInteger(month) && month >= 1 && month <= 13
+      && (filters.year || dateFilter.year)
       && Number.isInteger(year) && year > 0) {
     lowerBounds.push(ethiopianDateToGregorianISO({ year, month, day: 1 }));
     upperBounds.push(month === 13
@@ -289,7 +293,7 @@ export function getEthiopianEncounterDateBounds(filters) {
       : ethiopianDateToGregorianISO({ year, month: month + 1, day: 1 }));
   }
 
-  const exactDate = ethiopianDateToGregorianISO(filters.date);
+  const exactDate = ethiopianDateToGregorianISO(dateFilter);
   if (exactDate) {
     lowerBounds.push(exactDate);
     upperBounds.push(nextGregorianDay(exactDate));
@@ -318,16 +322,21 @@ function sameEthiopianDate(actual, selected) {
 
 export function matchesEthiopianEncounterDate(recordDate, filters) {
   const actual = getEthiopianDateParts(recordDate);
-  const hasDateFilter = Boolean(filters.year || filters.month
-    || ethiopianDateToGregorianISO(filters.date)
+  const dateFilter = filters.date && typeof filters.date === 'object'
+    ? filters.date
+    : {};
+  const year = filters.year || dateFilter.year;
+  const month = filters.month || dateFilter.month;
+  const hasDateFilter = Boolean(year || month
+    || ethiopianDateToGregorianISO(dateFilter)
     || ethiopianDateToGregorianISO(filters.startDate)
     || ethiopianDateToGregorianISO(filters.endDate));
   if (!actual) return !hasDateFilter;
 
-  if (filters.year && actual.year !== Number(filters.year)) return false;
-  if (filters.month && actual.month !== Number(filters.month)) return false;
+  if (year && actual.year !== Number(year)) return false;
+  if (month && actual.month !== Number(month)) return false;
 
-  const exactMatch = sameEthiopianDate(actual, filters.date);
+  const exactMatch = sameEthiopianDate(actual, dateFilter);
   if (exactMatch === false) return false;
 
   const actualGregorian = getGregorianDateParts(recordDate);

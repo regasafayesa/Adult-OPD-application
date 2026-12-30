@@ -14,10 +14,14 @@ import {
   formatEthiopianDate,
   getEthiopianDateParts,
   getEthiopianEncounterDateBounds,
+  ethiopianDateToGregorianISO,
   MIN_ETHIOPIAN_REPORTING_YEAR,
   matchesEthiopianEncounterDate,
 } from '../utils/ethiopianCalendar';
-import { searchFacilityEncounters } from '../services/supabaseData';
+import {
+  loadFacilityEncounterDateCorrectionHistory,
+  searchFacilityEncounters,
+} from '../services/supabaseData';
 import { MONTHLY_DIAGNOSIS_AGE_GROUPS } from '../services/monthlyDiagnosisCounts.mjs';
 import {
   buildDailyDiagnosisReport,
@@ -84,7 +88,7 @@ function matchesRecordQuery(record, query, diagnoses) {
   return hay.includes(search);
 }
 
-function EthiopianDateFilter({ label, value, onChange }) {
+function EthiopianDateFilter({ label, value, onChange, disabled = false }) {
   const year = Number(value.year);
   const daysInMonth = daysInEthiopianMonth(year, value.month);
 
@@ -109,11 +113,13 @@ function EthiopianDateFilter({ label, value, onChange }) {
           placeholder="Year"
           aria-label={`${label} year (Ethiopian)`}
           value={value.year}
+          disabled={disabled}
           onChange={(event) => updatePart('year', event.target.value)}
         />
         <select
           aria-label={`${label} month (Ethiopian)`}
           value={value.month}
+          disabled={disabled}
           onChange={(event) => updatePart('month', event.target.value)}
         >
           <option value="">Month</option>
@@ -124,6 +130,7 @@ function EthiopianDateFilter({ label, value, onChange }) {
         <select
           aria-label={`${label} day (Ethiopian)`}
           value={value.day}
+          disabled={disabled}
           onChange={(event) => updatePart('day', event.target.value)}
         >
           <option value="">Day</option>
@@ -154,6 +161,7 @@ export default function PatientRecords() {
     canWriteEncounters,
     canWriteMonthlyDiagnosisCounts,
     deleteRecords,
+    correctRecordDates,
     settings,
   } = useAdultOpd();
   const initialPeriod = currentEthiopianPeriod();
@@ -166,6 +174,7 @@ export default function PatientRecords() {
   const [aggregateMessage, setAggregateMessage] = useState('');
   const [aggregateMessageIsError, setAggregateMessageIsError] = useState(false);
   const [filters, setFilters] = useState(emptyRecordFilters);
+  const [dateFilterDraft, setDateFilterDraft] = useState({ year: '', month: '', day: '' });
   const [exportPanelOpen, setExportPanelOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [viewing, setViewing] = useState(null);
@@ -176,6 +185,13 @@ export default function PatientRecords() {
   const [actionMessageIsError, setActionMessageIsError] = useState(false);
   const [selectedRecordIds, setSelectedRecordIds] = useState([]);
   const [deletingSelected, setDeletingSelected] = useState(false);
+  const [correctionModalOpen, setCorrectionModalOpen] = useState(false);
+  const [correctionDate, setCorrectionDate] = useState(() => currentEthiopianDate() || { year: '', month: '', day: '' });
+  const [correctingSelected, setCorrectingSelected] = useState(false);
+  const [correctionHistoryOpen, setCorrectionHistoryOpen] = useState(false);
+  const [correctionHistoryLoading, setCorrectionHistoryLoading] = useState(false);
+  const [correctionHistoryError, setCorrectionHistoryError] = useState('');
+  const [correctionHistory, setCorrectionHistory] = useState([]);
   const [recordsPage, setRecordsPage] = useState(1);
   const [reportYear, setReportYear] = useState(initialReportingPeriod.year || '');
   const [reportYearError, setReportYearError] = useState('');
@@ -276,15 +292,21 @@ export default function PatientRecords() {
       .filter((year) => Number.isInteger(year));
     years.push(Number(initialPeriod.year));
     if (filters.date.year) years.push(Number(filters.date.year));
+    if (dateFilterDraft.year) years.push(Number(dateFilterDraft.year));
     return [...new Set(years)].sort((left, right) => right - left);
-  }, [filters.date.year, initialPeriod.year, records]);
+  }, [dateFilterDraft.year, filters.date.year, initialPeriod.year, records]);
   const headingYear = filters.date.year || initialReportingPeriod.year || initialPeriod.year;
   const headingMonth = filters.date.month || initialReportingPeriod.month || initialPeriod.month;
-  const daysInFilterMonth = filters.date.month
-    ? daysInEthiopianMonth(Number(filters.date.year) || Number(initialPeriod.year), filters.date.month)
+  const daysInFilterMonth = dateFilterDraft.month
+    ? daysInEthiopianMonth(Number(dateFilterDraft.year) || Number(initialPeriod.year), dateFilterDraft.month)
     : 30;
+  const dateFilterChanged = ['year', 'month', 'day'].some((part) =>
+    String(dateFilterDraft[part] || '') !== String(filters.date[part] || '')
+  );
   const facilityName = settings?.health_center_name || 'Health Center';
   const selectedCount = filtered.filter((record) => selectedRecordIds.includes(record.id)).length;
+  const selectedRecordsForCorrection = filtered.filter((record) => selectedRecordIds.includes(record.id));
+  const selectedOriginalDates = [...new Set(selectedRecordsForCorrection.map((record) => record.date))];
   const allFilteredSelected = filtered.length > 0 && selectedCount === filtered.length;
   const activeFilterCount = [
     filters.query,
@@ -320,6 +342,28 @@ export default function PatientRecords() {
 
   function clearFilters() {
     setFilters(emptyRecordFilters());
+    setDateFilterDraft({ year: '', month: '', day: '' });
+  }
+
+  function updateDateFilterPart(part, value) {
+    setDateFilterDraft((previous) => {
+      const next = { ...previous, [part]: value };
+      if (part !== 'day' && next.day
+          && Number(next.day) > daysInEthiopianMonth(Number(next.year), next.month)) {
+        next.day = '';
+      }
+      return next;
+    });
+  }
+
+  function applyDateFilter() {
+    setFilters((previous) => ({ ...previous, date: dateFilterDraft }));
+  }
+
+  function clearDateFilter() {
+    const emptyDate = { year: '', month: '', day: '' };
+    setDateFilterDraft(emptyDate);
+    setFilters((previous) => ({ ...previous, date: emptyDate }));
   }
 
   async function handleGenerateDiagnosisReport() {
@@ -457,6 +501,52 @@ export default function PatientRecords() {
     }
   }
 
+  async function handleCorrectSelectedDates() {
+    const selected = filtered.filter((record) => selectedRecordIds.includes(record.id));
+    const correctedDate = ethiopianDateToGregorianISO(correctionDate);
+    if (!selected.length || !correctedDate) {
+      setActionMessage('Select at least one encounter and a complete Ethiopian date.');
+      setActionMessageIsError(true);
+      return;
+    }
+
+    setCorrectingSelected(true);
+    setActionMessage('');
+    try {
+      const result = await correctRecordDates(selected.map((record) => record.id), correctedDate);
+      if (!result.ok) {
+        setActionMessage(result.error);
+        setActionMessageIsError(true);
+        return;
+      }
+      setSelectedRecordIds([]);
+      setCorrectionModalOpen(false);
+      setActionMessage(result.refreshError
+        ? `${result.updatedCount} encounter dates were corrected, but facility records could not be refreshed.`
+        : `${result.updatedCount} encounter date${result.updatedCount === 1 ? '' : 's'} corrected to ${formatEthiopianDate(correctedDate)}.`);
+      setActionMessageIsError(Boolean(result.refreshError));
+    } catch (error) {
+      setActionMessage(error.message || 'Could not correct the selected encounter dates.');
+      setActionMessageIsError(true);
+    } finally {
+      setCorrectingSelected(false);
+    }
+  }
+
+  async function handleOpenCorrectionHistory() {
+    setCorrectionHistoryOpen(true);
+    setCorrectionHistoryLoading(true);
+    setCorrectionHistoryError('');
+    try {
+      const history = await loadFacilityEncounterDateCorrectionHistory(facilityId);
+      setCorrectionHistory(history);
+    } catch (error) {
+      setCorrectionHistoryError(error.message || 'Could not load encounter date correction history.');
+    } finally {
+      setCorrectionHistoryLoading(false);
+    }
+  }
+
   async function handleClearAggregateSummaries() {
     const periodLabel = `${ethiopianMonthName(aggregateMonth)} ${aggregateYear} E.C.`;
     if (!window.confirm(
@@ -586,6 +676,69 @@ export default function PatientRecords() {
             Search &amp; Filters
             {activeFilterCount > 0 && <span className="aopd-records-filter-count">{activeFilterCount}</span>}
           </h3>
+          <div className="aopd-records-date-filter">
+            <div className="aopd-records-date-filter-copy">
+              <strong>Ethiopian encounter date</strong>
+              <span>Filter by year, month, or a specific day.</span>
+            </div>
+            <div className="aopd-records-date-filter-fields">
+              <label className="aopd-records-filter-field">
+                Ethiopian Year
+                <select
+                  aria-label="Filter by Ethiopian year"
+                  value={dateFilterDraft.year}
+                  onChange={(event) => updateDateFilterPart('year', event.target.value)}
+                >
+                  <option value="">All Years</option>
+                  {yearOptions.map((year) => <option key={year} value={year}>{year}</option>)}
+                </select>
+              </label>
+              <label className="aopd-records-filter-field">
+                Ethiopian Month
+                <select
+                  aria-label="Filter by Ethiopian month"
+                  value={dateFilterDraft.month}
+                  onChange={(event) => updateDateFilterPart('month', event.target.value)}
+                >
+                  <option value="">All Months</option>
+                  {ETHIOPIAN_MONTH_NAMES.map((name, index) => (
+                    <option key={name} value={index + 1}>{name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="aopd-records-filter-field">
+                Ethiopian Day
+                <select
+                  aria-label="Filter by Ethiopian encounter day"
+                  value={dateFilterDraft.day}
+                  disabled={!dateFilterDraft.year || !dateFilterDraft.month}
+                  onChange={(event) => updateDateFilterPart('day', event.target.value)}
+                >
+                  <option value="">All Days</option>
+                  {Array.from({ length: daysInFilterMonth }, (_, index) => (
+                    <option key={index + 1} value={index + 1}>{index + 1}</option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="aopd-records-date-search"
+                onClick={applyDateFilter}
+                disabled={!dateFilterChanged}
+              >
+                Search
+              </button>
+              <button
+                type="button"
+                className="aopd-records-date-clear"
+                onClick={clearDateFilter}
+                disabled={!filters.date.year && !filters.date.month && !filters.date.day
+                  && !dateFilterDraft.year && !dateFilterDraft.month && !dateFilterDraft.day}
+              >
+                Clear Date
+              </button>
+            </div>
+          </div>
           <div className="aopd-filter-grid aopd-records-filters" id="aopd-records-filter-panel">
             <label className="aopd-records-filter-field aopd-records-search-field">
               Search
@@ -597,43 +750,6 @@ export default function PatientRecords() {
                 value={filters.query}
                 onChange={(event) => updateFilter('query', event.target.value)}
               />
-            </label>
-            <label className="aopd-records-filter-field">
-              Ethiopian Month
-              <select
-                aria-label="Filter by Ethiopian month"
-                value={filters.date.month}
-                onChange={(event) => updateFilter('date', { ...filters.date, month: event.target.value, day: '' })}
-              >
-                <option value="">All Months</option>
-                {ETHIOPIAN_MONTH_NAMES.map((name, index) => (
-                  <option key={name} value={index + 1}>{name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="aopd-records-filter-field">
-              Ethiopian Year
-              <select
-                aria-label="Filter by Ethiopian year"
-                value={filters.date.year}
-                onChange={(event) => updateFilter('date', { ...filters.date, year: event.target.value, day: '' })}
-              >
-                <option value="">All Years</option>
-                {yearOptions.map((year) => <option key={year} value={year}>{year}</option>)}
-              </select>
-            </label>
-            <label className="aopd-records-filter-field">
-              Encounter Date
-              <select
-                aria-label="Filter by Ethiopian encounter day"
-                value={filters.date.day}
-                onChange={(event) => updateFilter('date', { ...filters.date, day: event.target.value })}
-              >
-                <option value="">All Dates</option>
-                {Array.from({ length: daysInFilterMonth }, (_, index) => (
-                  <option key={index + 1} value={index + 1}>{index + 1}</option>
-                ))}
-              </select>
             </label>
             <label className="aopd-records-filter-field">
               Sex
@@ -698,6 +814,15 @@ export default function PatientRecords() {
               <span aria-hidden="true">⇩</span>
               Export PDF
             </button>
+            {canManageFacility && facilityId && (
+              <button
+                type="button"
+                className="aopd-records-history-button"
+                onClick={handleOpenCorrectionHistory}
+              >
+                Correction history
+              </button>
+            )}
           </div>
           <div className="aopd-records-export-options" id="aopd-records-export-panel" hidden={!exportPanelOpen}>
             <section className="aopd-records-report" aria-labelledby="aopd-records-report-heading">
@@ -717,6 +842,7 @@ export default function PatientRecords() {
                     max="9999"
                     step="1"
                     value={reportYear}
+                    disabled={reportLoading}
                     onChange={(event) => {
                       const value = event.target.value;
                       const nextYear = Number(value);
@@ -735,7 +861,11 @@ export default function PatientRecords() {
                 </label>
                 <label>
                   Reporting month
-                  <select value={reportMonth} onChange={(event) => setReportMonth(Number(event.target.value))}>
+                  <select
+                    value={reportMonth}
+                    onChange={(event) => setReportMonth(Number(event.target.value))}
+                    disabled={reportLoading}
+                  >
                     {ETHIOPIAN_REPORTING_MONTH_NAMES.map((name, index) => (
                       <option key={name} value={index + 1}>{name}</option>
                     ))}
@@ -743,7 +873,13 @@ export default function PatientRecords() {
                 </label>
                 <label>
                   Department
-                  <select value={reportDepartment} onChange={(event) => setReportDepartment(event.target.value)} aria-label="Monthly diagnosis PDF department" required>
+                  <select
+                    value={reportDepartment}
+                    onChange={(event) => setReportDepartment(event.target.value)}
+                    disabled={reportLoading}
+                    aria-label="Monthly diagnosis PDF department"
+                    required
+                  >
                     <option value="">Select department</option>
                     {PDF_DEPARTMENTS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
                   </select>
@@ -771,10 +907,21 @@ export default function PatientRecords() {
                 <p>Choose an Ethiopian encounter date and department. All Departments combines classified encounter records without duplicates.</p>
               </div>
               <div className="aopd-records-report-controls aopd-records-daily-controls">
-                <EthiopianDateFilter label="Encounter date (Ethiopian)" value={dailyReportDate} onChange={setDailyReportDate} />
+                <EthiopianDateFilter
+                  label="Encounter date (Ethiopian)"
+                  value={dailyReportDate}
+                  onChange={setDailyReportDate}
+                  disabled={reportLoading}
+                />
                 <label>
                   Department
-                  <select value={dailyReportDepartment} onChange={(event) => setDailyReportDepartment(event.target.value)} aria-label="Daily patient records PDF department" required>
+                  <select
+                    value={dailyReportDepartment}
+                    onChange={(event) => setDailyReportDepartment(event.target.value)}
+                    disabled={reportLoading}
+                    aria-label="Daily patient records PDF department"
+                    required
+                  >
                     <option value="">Select department</option>
                     {PDF_DEPARTMENTS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
                   </select>
@@ -801,21 +948,52 @@ export default function PatientRecords() {
       {searchError && <p className="aopd-records-feedback aopd-error" role="alert">{searchError}</p>}
       {actionMessage && <p className={`aopd-records-feedback ${actionMessageIsError ? 'aopd-error' : 'aopd-success'}`} role={actionMessageIsError ? 'alert' : 'status'}>{actionMessage}</p>}
 
-      {canManageFacility && filtered.length > 0 && (
+      {canWriteEncounters && filtered.length > 0 && (
         <div className="aopd-records-bulk-toolbar">
           <span className="aopd-records-selected-summary">
             {selectedCount > 0
               ? `${selectedCount} encounter${selectedCount === 1 ? '' : 's'} selected`
-              : 'Select encounters to delete them together.'}
+              : 'Select filtered encounters for a date correction.'}
           </span>
-          <button
-            type="button"
-            className="aopd-records-bulk-delete"
-            onClick={handleDeleteSelected}
-            disabled={selectedCount === 0 || deletingSelected || searchLoading}
-          >
-            {deletingSelected ? 'Deleting…' : 'Delete selected'}
-          </button>
+          <div className="aopd-records-bulk-actions">
+            <button
+              type="button"
+              className="aopd-records-select-action"
+              onClick={() => setSelectedRecordIds(filtered.map((record) => record.id))}
+              disabled={allFilteredSelected || searchLoading || correctingSelected}
+            >
+              Select All
+            </button>
+            <button
+              type="button"
+              className="aopd-records-select-action"
+              onClick={() => setSelectedRecordIds([])}
+              disabled={selectedCount === 0 || correctingSelected}
+            >
+              Deselect All
+            </button>
+            <button
+              type="button"
+              className="aopd-records-bulk-correct"
+              onClick={() => {
+                setCorrectionDate(currentEthiopianDate() || { year: '', month: '', day: '' });
+                setCorrectionModalOpen(true);
+              }}
+              disabled={selectedCount === 0 || correctingSelected || searchLoading}
+            >
+              CHANGE SELECTED DATES
+            </button>
+            {canManageFacility && (
+              <button
+                type="button"
+                className="aopd-records-bulk-delete"
+                onClick={handleDeleteSelected}
+                disabled={selectedCount === 0 || deletingSelected || searchLoading}
+              >
+                {deletingSelected ? 'Deleting…' : 'Delete selected'}
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -847,7 +1025,7 @@ export default function PatientRecords() {
                 <th>Age Group</th>
                 <th className="aopd-records-actions-heading">
                   Actions
-                  {canManageFacility && (
+                  {canWriteEncounters && (
                     <input
                       type="checkbox"
                       aria-label="Select all filtered encounters"
@@ -884,7 +1062,7 @@ export default function PatientRecords() {
                     <td>{record.age}</td>
                     <td>{record.ageGroup || '—'}</td>
                     <td className="aopd-row-actions">
-                      {canManageFacility && (
+                      {canWriteEncounters && (
                         <input
                           type="checkbox"
                           aria-label={`Select encounter dated ${formatEthiopianDate(record.date)} for ${record.diagnosis}`}
@@ -1039,6 +1217,113 @@ export default function PatientRecords() {
           </table>
         </div>
       </section>
+
+      {correctionModalOpen && (
+        <div className="aopd-modal" onClick={() => !correctingSelected && setCorrectionModalOpen(false)}>
+          <section
+            className="aopd-modal-card aopd-records-correction-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="aopd-records-correction-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3 id="aopd-records-correction-title">Correct selected encounter dates</h3>
+            <p className="aopd-records-correction-intro">
+              Review the affected records and their dates before saving this change.
+            </p>
+            <dl className="aopd-records-correction-summary">
+              <div>
+                <dt>Affected records</dt>
+                <dd>{selectedCount}</dd>
+              </div>
+              <div>
+                <dt>Original Ethiopian date{selectedOriginalDates.length === 1 ? '' : 's'}</dt>
+                <dd>
+                  {selectedOriginalDates.length <= 3
+                    ? selectedOriginalDates.map(formatEthiopianDate).join(', ')
+                    : `${selectedOriginalDates.slice(0, 3).map(formatEthiopianDate).join(', ')} and ${selectedOriginalDates.length - 3} more`}
+                </dd>
+              </div>
+              <div>
+                <dt>New Ethiopian date</dt>
+                <dd>{formatEthiopianDate(ethiopianDateToGregorianISO(correctionDate))}</dd>
+              </div>
+              <div>
+                <dt>Selected Ethiopian year and month</dt>
+                <dd>{correctionDate.year || '—'} · {ethiopianMonthName(correctionDate.month) || '—'}</dd>
+              </div>
+            </dl>
+            <EthiopianDateFilter
+              label="New Ethiopian date"
+              value={correctionDate}
+              onChange={setCorrectionDate}
+            />
+            <div className="aopd-records-correction-actions">
+              <button
+                type="button"
+                className="aopd-records-cancel-correction"
+                onClick={() => setCorrectionModalOpen(false)}
+                disabled={correctingSelected}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="aopd-records-confirm-correction"
+                onClick={handleCorrectSelectedDates}
+                disabled={!selectedCount
+                  || !ethiopianDateToGregorianISO(correctionDate)
+                  || correctingSelected}
+              >
+                {correctingSelected ? 'Saving changes…' : 'Confirm and Save Changes'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {correctionHistoryOpen && (
+        <div className="aopd-modal" onClick={() => setCorrectionHistoryOpen(false)}>
+          <section
+            className="aopd-modal-card aopd-records-history-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="aopd-records-history-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3 id="aopd-records-history-title">Date correction history</h3>
+            <p className="aopd-records-correction-intro">
+              Facility date changes are recorded for administrator review.
+            </p>
+            {correctionHistoryLoading && <p role="status">Loading correction history…</p>}
+            {correctionHistoryError && <p className="aopd-error" role="alert">{correctionHistoryError}</p>}
+            {!correctionHistoryLoading && !correctionHistoryError && correctionHistory.length === 0 && (
+              <p>No date corrections have been recorded.</p>
+            )}
+            {correctionHistory.length > 0 && (
+              <div className="aopd-records-history-list">
+                {correctionHistory.map((entry) => (
+                  <article key={entry.id}>
+                    <strong>{entry.record_count} record{entry.record_count === 1 ? '' : 's'}</strong>
+                    <span>
+                      {(Array.isArray(entry.original_dates) ? entry.original_dates : [])
+                        .map(({ date, count }) => `${count} × ${formatEthiopianDate(date)}`)
+                        .join(', ') || 'Original date unavailable'}
+                      {' → '}{formatEthiopianDate(entry.corrected_date)}
+                    </span>
+                    <small>
+                      {new Date(entry.occurred_at).toLocaleString()} · User ID {entry.changed_by}
+                    </small>
+                  </article>
+                ))}
+              </div>
+            )}
+            <button type="button" className="aopd-btn" onClick={() => setCorrectionHistoryOpen(false)}>
+              Close
+            </button>
+          </section>
+        </div>
+      )}
 
       {viewing && (
         <div className="aopd-modal" onClick={() => setViewing(null)}>

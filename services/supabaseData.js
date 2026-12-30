@@ -355,6 +355,50 @@ export async function updateEncounter(facilityId, record) {
   throw new Error(response.error?.message || 'The cloud service did not confirm the encounter update.');
 }
 
+export async function correctFacilityEncounterDates(facilityId, ids, encounterDate) {
+  assertSupabase();
+  if (!facilityId) throw new Error('An authorized facility is required to correct encounter dates.');
+  if (!Array.isArray(ids) || ids.length === 0 || ids.some((id) => !id)) {
+    throw new Error('Select at least one encounter before correcting dates.');
+  }
+  const uniqueIds = [...new Set(ids)];
+  if (uniqueIds.length !== ids.length) {
+    throw new Error('The selected encounter list contains duplicates. Reload the records and try again.');
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(encounterDate || ''))) {
+    throw new Error('Choose a valid Ethiopian date before saving the correction.');
+  }
+
+  const response = await supabase.rpc('correct_facility_encounter_dates', {
+    p_facility_id: facilityId,
+    p_encounter_ids: uniqueIds,
+    p_encounter_date: encounterDate,
+  });
+  if (response.error) throw new Error(response.error.message);
+  const updatedCount = Number(response.data?.updated_count);
+  if (!Number.isInteger(updatedCount) || updatedCount !== uniqueIds.length) {
+    throw new Error('The cloud service did not confirm every selected encounter date update.');
+  }
+  return {
+    updatedCount,
+    auditId: response.data.audit_id,
+  };
+}
+
+export async function loadFacilityEncounterDateCorrectionHistory(facilityId, limit = 20) {
+  assertSupabase();
+  if (!facilityId) throw new Error('An authorized facility is required to view correction history.');
+  const response = await supabase.rpc('list_facility_encounter_date_corrections', {
+    p_facility_id: facilityId,
+    p_limit: limit,
+  });
+  if (response.error) throw new Error(response.error.message);
+  if (!Array.isArray(response.data)) {
+    throw new Error('The cloud service did not return encounter date correction history.');
+  }
+  return response.data;
+}
+
 export async function deleteEncounter(facilityId, id, password) {
   assertSupabase();
   return unwrap(await supabase.rpc('delete_encounter_with_password', {

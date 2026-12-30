@@ -28,10 +28,19 @@ import {
 import {
   createScannerMonthlySummary,
   pendingScannerMonthlyRows,
-  recognizedScannerDepartment,
   reconcileScannerMonthlyImport,
   scannerMonthlyImportError,
 } from '../services/scannerMonthlySummaries.mjs';
+import {
+  createScannerEncounterEntry,
+  pendingScannerEncounterRows,
+  reconcileScannerEncounterImport,
+  scannerEncounterImportError,
+} from '../services/scannerEncounters.mjs';
+import {
+  hasIndividualEncounterOverlap,
+  hasMonthlyAggregateOverlap,
+} from '../services/scannerSourceOverlap.mjs';
 import {
   createDocumentImport,
   deleteDocumentImportHistory,
@@ -57,6 +66,7 @@ import {
   ethiopianDateToGregorianISO,
   formatEthiopianDate,
   getEthiopianDateParts,
+  ethiopianReportingPeriod,
 } from '../utils/ethiopianCalendar';
 import { validateEncounter } from '../utils/validation';
 import './DocumentScanner.css';
@@ -68,6 +78,7 @@ const EMPTY_EXTRACTION = {
   encounters: [],
   summaries: [],
   notes: [],
+  importedEncounterRecordIds: [],
   importedSummaryRowIds: [],
   importErrors: [],
 };
@@ -208,7 +219,9 @@ function fileSizeLabel(size) {
 }
 
 function statusLabel(status, importedEntries = 0) {
-  if (status === 'awaiting_review' && importedEntries > 0) return 'Partial import — retry remaining';
+  if (['awaiting_review', 'draft'].includes(status) && importedEntries > 0) {
+    return 'Partial import — retry remaining';
+  }
   return ({
     uploaded: 'Uploaded',
     processing: 'Processing',
@@ -287,6 +300,7 @@ export default function DocumentScanner() {
   const [progress, setProgress] = useState(0);
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const [duplicateConfirmed, setDuplicateConfirmed] = useState(false);
+  const [sourceOverlapConfirmed, setSourceOverlapConfirmed] = useState(false);
   const [editingAgeId, setEditingAgeId] = useState('');
   const [editingDateId, setEditingDateId] = useState('');
   const [deletingHistoryId, setDeletingHistoryId] = useState('');
@@ -325,40 +339,68 @@ export default function DocumentScanner() {
     if (documentType !== 'individual' || !extraction) return [];
     return extraction.encounters.map((row, index) => {
       const encounter = { ...row, date: row.date || todayEncounterDateISO() };
+      const alreadyImported = (extraction.importedEncounterRecordIds || []).includes(row.recordId);
       const errors = fieldErrors(encounter, diagnoses);
-      const duplicate = records.some((record) => isSameEncounter(encounter, record))
-        || extraction.encounters.slice(0, index).some((previous) => isSameEncounter(encounter, previous));
-      return { id: index, errors, duplicate };
+      const duplicate = !alreadyImported && (records.some((record) => isSameEncounter(encounter, record))
+        || extraction.encounters.slice(0, index).some((previous) => isSameEncounter(encounter, previous)));
+      const sourceOverlap = !alreadyImported && hasMonthlyAggregateOverlap({
+        ...encounter,
+        department: department || row.department || extraction.department,
+      }, monthlyDiagnosisCounts, diagnoses);
+      return {
+        id: index,
+        errors,
+        duplicate,
+        alreadyImported,
+        sourceOverlap,
+        importError: scannerEncounterImportError(extraction, row.recordId),
+      };
     });
-  }, [diagnoses, documentType, extraction, records]);
+  }, [department, diagnoses, documentType, extraction, monthlyDiagnosisCounts, records]);
 
   const summaryReview = useMemo(() => {
     if (documentType !== 'monthly_tally' || !extraction) return [];
     return extraction.summaries.map((row) => {
       const alreadyImported = (extraction.importedSummaryRowIds || []).includes(row.id);
+      const status = summaryStatus(
+        row,
+        period.year,
+        period.month,
+        diagnoses,
+        monthlyDiagnosisCounts,
+        extraction.summaries,
+        department,
+        alreadyImported
+      );
       return {
         id: row.id,
         alreadyImported,
         importError: scannerMonthlyImportError(extraction, row.id),
-        ...summaryStatus(
-          row,
+        ...status,
+        sourceOverlap: !alreadyImported && hasIndividualEncounterOverlap(
+          status.candidate,
+          records,
+          diagnoses,
           period.year,
           period.month,
-          diagnoses,
-          monthlyDiagnosisCounts,
-          extraction.summaries,
-          department,
-          alreadyImported
+          department || row.department
         ),
       };
     });
-  }, [department, diagnoses, documentType, extraction, monthlyDiagnosisCounts, period]);
+  }, [department, diagnoses, documentType, extraction, monthlyDiagnosisCounts, period, records]);
 
-  const invalidEncounterCount = encounterReview.filter((item) => Object.keys(item.errors).length).length;
-  const potentialDuplicateCount = encounterReview.filter((item) => item.duplicate).length;
+  const invalidEncounterCount = encounterReview.filter((item) =>
+    !item.alreadyImported && Object.keys(item.errors).length
+  ).length;
+  const potentialDuplicateCount = encounterReview.filter((item) =>
+    !item.alreadyImported && item.duplicate
+  ).length;
   const invalidSummaryCount = summaryReview.filter((item) =>
     !item.alreadyImported && Object.keys(item.errors).length
   ).length;
+  const potentialSourceOverlapCount = documentType === 'individual'
+    ? encounterReview.filter((item) => !item.alreadyImported && item.sourceOverlap).length
+    : summaryReview.filter((item) => !item.alreadyImported && item.sourceOverlap).length;
   const selectedSummaryCounts = extraction?.summaries || [];
   const aggregateTotals = selectedSummaryCounts.reduce((result, row) => {
     const totals = calculateMonthlyDiagnosisTotals(row);
@@ -383,6 +425,7 @@ export default function DocumentScanner() {
       setProgress(0);
       setReviewConfirmed(false);
       setDuplicateConfirmed(false);
+      setSourceOverlapConfirmed(false);
       return;
     }
     try {
@@ -396,6 +439,7 @@ export default function DocumentScanner() {
     setImportId('');
     setReviewConfirmed(false);
     setDuplicateConfirmed(false);
+    setSourceOverlapConfirmed(false);
     setProgress(0);
   }
 
@@ -409,6 +453,19 @@ export default function DocumentScanner() {
       }),
     }));
     setReviewConfirmed(false);
+    setSourceOverlapConfirmed(false);
+  }
+
+  function updateReviewDepartment(value) {
+    setDepartment(value);
+    setExtraction((previous) => ({
+      ...previous,
+      department: value,
+      departmentSelectionConfirmed: true,
+    }));
+    setReviewConfirmed(false);
+    setDuplicateConfirmed(false);
+    setSourceOverlapConfirmed(false);
   }
 
   function updateSummary(index, field, value) {
@@ -428,6 +485,7 @@ export default function DocumentScanner() {
       }),
     }));
     setReviewConfirmed(false);
+    setSourceOverlapConfirmed(false);
   }
 
   async function refreshHistory() {
@@ -456,6 +514,10 @@ export default function DocumentScanner() {
     const scanStartedAt = new Date();
     setError('');
     setMessage('');
+    if (!isDepartment(department)) {
+      setError('Select a department before uploading a document.');
+      return;
+    }
     setProgress(5);
     setProcessing(true);
     let createdImportId = '';
@@ -478,21 +540,21 @@ export default function DocumentScanner() {
         assignToday: true,
         now: scanStartedAt,
       });
-      const selectedDepartment = recognizedScannerDepartment(normalized);
       const reviewableExtraction = {
         ...normalized,
-        department: selectedDepartment || department,
+        department,
+        departmentSelectionConfirmed: true,
       };
       const reportingMonth = normalized.reportingMonth || null;
       const reportingYear = normalized.reportingYear || null;
       setExtraction(reviewableExtraction);
-      setDepartment(selectedDepartment || department);
       setPeriod({
         month: reportingMonth ? String(reportingMonth) : '',
         year: reportingYear ? String(reportingYear) : '',
       });
       setReviewConfirmed(false);
       setDuplicateConfirmed(false);
+      setSourceOverlapConfirmed(false);
       await updateDocumentImport(facilityId, createdImportId, {
         status: 'awaiting_review',
         extraction_result: reviewableExtraction,
@@ -545,6 +607,7 @@ export default function DocumentScanner() {
       setDepartment('');
       setEditingAgeId('');
       setEditingDateId('');
+      setSourceOverlapConfirmed(false);
       setMessage('Review cancelled.');
       return;
     }
@@ -560,6 +623,7 @@ export default function DocumentScanner() {
       setEditingAgeId('');
       setEditingDateId('');
       setImportId('');
+      setSourceOverlapConfirmed(false);
       await refreshHistory();
       setMessage('Import cancelled. The original document was not retained.');
     } catch (cancelError) {
@@ -582,6 +646,7 @@ export default function DocumentScanner() {
     setDepartment('');
     setEditingAgeId('');
     setEditingDateId('');
+    setSourceOverlapConfirmed(false);
     setMessage(`Import complete: ${importedEntries} ${documentType === 'individual' ? 'encounter(s)' : 'diagnosis summary row(s)'} confirmed saved.`);
     try {
       await refreshHistory();
@@ -592,33 +657,40 @@ export default function DocumentScanner() {
 
   async function importIndividualEncounters() {
     setError('');
+    if (!isDepartment(department)) {
+      setError('Select a department before importing encounters.');
+      return;
+    }
     const duplicateRequiresConfirm = potentialDuplicateCount > 0 && !duplicateConfirmed;
-    if (invalidEncounterCount || duplicateRequiresConfirm || !reviewConfirmed) return;
+    if (invalidEncounterCount || duplicateRequiresConfirm
+        || (potentialSourceOverlapCount > 0 && !sourceOverlapConfirmed)
+        || !reviewConfirmed) return;
     setProcessing(true);
     try {
-      const entries = extraction.encounters.map((row) => ({
-        id: row.recordId || createId('enc'),
-        date: row.date,
-        age: Number(row.age),
-        sex: row.sex,
-        diagnosis: activeDiagnoses.find((item) => item.id === row.diagnosisId)?.name || '',
-        diagnosisId: row.diagnosisId,
-        diagnosisCode: activeDiagnoses.find((item) => item.id === row.diagnosisId)?.code || '',
-      }));
+      const pendingRows = pendingScannerEncounterRows(extraction);
+      const entries = pendingRows.map((row) => createScannerEncounterEntry(
+        row,
+        activeDiagnoses,
+        department,
+        row.recordId || createId('enc')
+      ));
       const result = await addRecords(entries);
       if (!result.ok) throw new Error(result.error);
-      const savedCount = result.savedRecords.length;
-      if (savedCount !== entries.length) {
+      const updatedExtraction = reconcileScannerEncounterImport(extraction, pendingRows, result);
+      setExtraction(updatedExtraction);
+      const importedEntries = updatedExtraction.importedEncounterRecordIds.length;
+      if (pendingScannerEncounterRows(updatedExtraction).length > 0) {
         await updateDocumentImport(facilityId, importId, {
           status: 'awaiting_review',
-          imported_entries: savedCount,
-          extraction_result: extraction,
+          imported_entries: importedEntries,
+          recognized_entries: extraction.encounters.length,
+          extraction_result: updatedExtraction,
         });
-        setError(`${savedCount} of ${entries.length} encounter(s) were confirmed saved. Review the saved and remaining rows before retrying.`);
+        setError(`${importedEntries} of ${extraction.encounters.length} encounter(s) were confirmed saved. Saved rows are marked and will not be retried; correct or retry the remaining rows.`);
         await refreshHistory();
         return;
       }
-      await markImported(savedCount);
+      await markImported(importedEntries);
     } catch (importError) {
       setError(importError.message || 'The encounters could not be imported.');
     } finally {
@@ -628,7 +700,12 @@ export default function DocumentScanner() {
 
   async function importMonthlySummaries() {
     setError('');
-    if (invalidSummaryCount || !reviewConfirmed) return;
+    if (!isDepartment(department)) {
+      setError('Select a department before importing summaries.');
+      return;
+    }
+    if (invalidSummaryCount || (potentialSourceOverlapCount > 0 && !sourceOverlapConfirmed)
+        || !reviewConfirmed) return;
     setProcessing(true);
     try {
       const pendingRows = pendingScannerMonthlyRows(extraction);
@@ -682,11 +759,9 @@ export default function DocumentScanner() {
       row.document_type
     );
     setExtraction(restoredExtraction);
-    setDepartment(
-      isDepartment(restoredExtraction.department)
-        ? restoredExtraction.department
-        : recognizedScannerDepartment(restoredExtraction)
-    );
+    const retainedDepartment = restoredExtraction.departmentSelectionConfirmed
+      && isDepartment(restoredExtraction.department);
+    setDepartment(retainedDepartment ? restoredExtraction.department : '');
     setImportId(row.id);
     setPeriod({
       month: row.reporting_month ? String(row.reporting_month) : '',
@@ -695,13 +770,19 @@ export default function DocumentScanner() {
     setFile(null);
     setReviewConfirmed(false);
     setDuplicateConfirmed(false);
+    setSourceOverlapConfirmed(false);
     setEditingAgeId('');
     setEditingDateId('');
     setError('');
-    setMessage('Draft restored. The original document is not stored; review the saved extraction before importing.');
+    setMessage(retainedDepartment
+      ? 'Draft restored. The original document is not stored; review the saved extraction before importing.'
+      : 'Draft restored. Select a department before importing; the original document is not stored.');
   }
 
   const canEdit = role === 'owner' || role === 'admin' || role === 'data_entry';
+  const departmentLocked = processing || (documentType === 'individual'
+    ? (extraction?.importedEncounterRecordIds || []).length > 0
+    : (extraction?.importedSummaryRowIds || []).length > 0);
   const isValidPeriod = Number.isInteger(Number(period.year))
     && Number(period.year) >= 2 && Number(period.year) <= 9999
     && Number.isInteger(Number(period.month)) && Number(period.month) >= 1 && Number(period.month) <= 12;
@@ -710,12 +791,12 @@ export default function DocumentScanner() {
     ? new Set((extraction?.encounters || []).map((row) => row.diagnosisId || row.diagnosis).filter(Boolean)).size
     : (extraction?.summaries || []).length;
   const reviewIssueCount = documentType === 'individual'
-    ? invalidEncounterCount + potentialDuplicateCount
-    : invalidSummaryCount;
+    ? invalidEncounterCount + potentialDuplicateCount + Number(potentialSourceOverlapCount > 0)
+    : invalidSummaryCount + Number(potentialSourceOverlapCount > 0);
   const encounterPeriods = [...new Set((extraction?.encounters || [])
-    .map((row) => getEthiopianDateParts(row.date || todayEncounterDateISO()))
-    .filter(Boolean)
-    .map(({ month, year }) => `${month}/${year}`))];
+    .map((row) => ethiopianReportingPeriod(row.date || todayEncounterDateISO()))
+    .filter(({ reportingMonth, reportingYear }) => reportingMonth && reportingYear)
+    .map(({ reportingMonth, reportingYear }) => `${reportingMonth}/${reportingYear}`))];
   const reportingPeriodLabel = documentType === 'individual'
     ? encounterPeriods.length === 1
       ? `${ETHIOPIAN_REPORTING_MONTH_NAMES[Number(encounterPeriods[0].split('/')[0]) - 1]} ${encounterPeriods[0].split('/')[1]} E.C.`
@@ -725,6 +806,9 @@ export default function DocumentScanner() {
       : 'Not detected';
 
   function addExtractionRow() {
+    setReviewConfirmed(false);
+    setDuplicateConfirmed(false);
+    setSourceOverlapConfirmed(false);
     if (documentType === 'individual') {
       setExtraction((previous) => ({
         ...previous,
@@ -773,6 +857,7 @@ export default function DocumentScanner() {
             <select
               value={department}
               onChange={(event) => setDepartment(event.target.value)}
+              required
               disabled={processing}
             >
               <option value="">Select department</option>
@@ -908,9 +993,22 @@ export default function DocumentScanner() {
               <span className="aopd-summary-card-icon" aria-hidden="true">
                 {reviewIssueCount ? <AlertCircle size={20} /> : <BadgeCheck size={20} />}
               </span>
-              <div><small>Review status</small><strong>{reviewIssueCount ? `${reviewIssueCount} need correction` : 'Ready to verify'}</strong></div>
+              <div><small>Review status</small><strong>{reviewIssueCount ? `${reviewIssueCount} review item(s)` : 'Ready to verify'}</strong></div>
             </article>
           </div>
+
+          <label className="aopd-scanner-department">
+            <span>Department</span>
+            <select
+              value={department}
+              onChange={(event) => updateReviewDepartment(event.target.value)}
+              required
+              disabled={departmentLocked}
+            >
+              <option value="">Select department</option>
+              {DEPARTMENTS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
 
           <div className="aopd-document-review-grid">
             <section className="aopd-document-extracted" aria-label="Extracted information">
@@ -963,13 +1061,15 @@ export default function DocumentScanner() {
                                 </div>
                               </td>
                               <td data-label="Diagnosis" className={review.errors.diagnosis ? 'has-uncertain-field' : ''}>
-                                <DiagnosisAutocomplete
-                                  diagnoses={activeDiagnoses}
-                                  value={row.diagnosis}
-                                  onChange={(value) => updateEncounter(index, 'diagnosis', value)}
-                                  inputTitle={row.diagnosis}
-                                  showSelectedCode={false}
-                                />
+                                {review.alreadyImported
+                                  ? <strong>{row.diagnosis || 'Diagnosis unavailable'}</strong>
+                                  : <DiagnosisAutocomplete
+                                    diagnoses={activeDiagnoses}
+                                    value={row.diagnosis}
+                                    onChange={(value) => updateEncounter(index, 'diagnosis', value)}
+                                    inputTitle={row.diagnosis}
+                                    showSelectedCode={false}
+                                  />}
                               </td>
                               <td data-label="Code">
                                 <span className="aopd-diagnosis-code-cell">{selectedDiagnosis?.code || '—'}</span>
@@ -978,7 +1078,7 @@ export default function DocumentScanner() {
                                 <span className="aopd-field-value">{row.age || '—'}</span>
                               </td>
                               <td data-label="Sex" className={review.errors.sex ? 'has-uncertain-field' : ''}>
-                                <select aria-label={`Encounter ${index + 1} sex`} value={row.sex} onChange={(event) => updateEncounter(index, 'sex', event.target.value)}>
+                                <select aria-label={`Encounter ${index + 1} sex`} value={row.sex} onChange={(event) => updateEncounter(index, 'sex', event.target.value)} disabled={review.alreadyImported}>
                                   <option value="">Unclear</option>
                                   <option value={SEX.FEMALE}>Female</option>
                                   <option value={SEX.MALE}>Male</option>
@@ -993,7 +1093,10 @@ export default function DocumentScanner() {
                                 )}
                                 {Object.entries(review.errors).map(([field, detail]) => <small className="aopd-error-text" key={field}>{field}: {detail}</small>)}
                                 {row.issues?.map((issue, issueIndex) => <small className="aopd-warn-text" key={issueIndex}>{issue}</small>)}
+                                {review.alreadyImported && <strong>Imported; excluded from retry.</strong>}
+                                {review.importError && <small className="aopd-error-text">Import: {review.importError}</small>}
                                 {review.duplicate && <small className="aopd-warn-text">Potential duplicate encounter</small>}
+                                {review.sourceOverlap && <small className="aopd-warn-text">A matching monthly tally is already saved for this department and reporting period.</small>}
                               </td>
                               <td data-label="Actions">
                                 <div className="aopd-scanner-row-actions">
@@ -1003,6 +1106,7 @@ export default function DocumentScanner() {
                                     aria-label={`Edit age for encounter ${index + 1}`}
                                     aria-expanded={editingAgeId === row.recordId}
                                     onClick={() => setEditingAgeId((current) => current === row.recordId ? '' : row.recordId)}
+                                    disabled={review.alreadyImported}
                                   >
                                     <Pencil size={14} aria-hidden="true" />
                                     Edit
@@ -1012,6 +1116,7 @@ export default function DocumentScanner() {
                                     className="aopd-row-remove"
                                     aria-label={`Remove encounter ${index + 1}`}
                                     onClick={() => setExtraction((previous) => ({ ...previous, encounters: removeExtractedEncounter(previous.encounters, index) }))}
+                                    disabled={review.alreadyImported}
                                   >
                                     <Trash2 size={14} aria-hidden="true" />
                                     Remove
@@ -1063,30 +1168,10 @@ export default function DocumentScanner() {
                     </div>
                   </div>
                   <div className="aopd-period-selectors">
-                      <label>Department
-                        <select
-                          value={department}
-                          onChange={(event) => {
-                            const nextDepartment = event.target.value;
-                            setDepartment(nextDepartment);
-                            setExtraction((previous) => ({
-                              ...previous,
-                              department: nextDepartment,
-                            }));
-                            setReviewConfirmed(false);
-                          }}
-                          disabled={processing || (extraction.importedSummaryRowIds || []).length > 0}
-                        >
-                          <option value="">Use recognized department or select</option>
-                          {DEPARTMENTS.map(({ id, label }) => (
-                            <option key={id} value={id}>{label}</option>
-                          ))}
-                        </select>
-                      </label>
                       <label>Ethiopian month
                         <select
                           value={period.month}
-                          onChange={(event) => { setPeriod((current) => ({ ...current, month: event.target.value })); setReviewConfirmed(false); }}
+                          onChange={(event) => { setPeriod((current) => ({ ...current, month: event.target.value })); setReviewConfirmed(false); setSourceOverlapConfirmed(false); }}
                           disabled={processing || (extraction.importedSummaryRowIds || []).length > 0}
                         >
                         <option value="">Select month</option>
@@ -1099,7 +1184,7 @@ export default function DocumentScanner() {
                           min="2"
                           max="9999"
                           value={period.year}
-                          onChange={(event) => { setPeriod((current) => ({ ...current, year: event.target.value })); setReviewConfirmed(false); }}
+                          onChange={(event) => { setPeriod((current) => ({ ...current, year: event.target.value })); setReviewConfirmed(false); setSourceOverlapConfirmed(false); }}
                           disabled={processing || (extraction.importedSummaryRowIds || []).length > 0}
                         />
                     </label>
@@ -1140,6 +1225,7 @@ export default function DocumentScanner() {
                                 {review.alreadyImported && <strong>Imported; excluded from retry.</strong>}
                                 {Object.entries(review.errors).map(([field, detail]) => <small className="aopd-error-text" key={field}>{field}: {detail}</small>)}
                                 {review.importError && <small className="aopd-error-text">Import: {review.importError}</small>}
+                                {review.sourceOverlap && <small className="aopd-warn-text">Saved individual encounters may already be represented by this summary.</small>}
                                 {row.issues?.map((issue, issueIndex) => <small className="aopd-warn-text" key={issueIndex}>{issue}</small>)}
                                 {row.registrationBookTotal !== '' && Number(row.registrationBookTotal) !== review.totals.total && (
                                   <label className="aopd-scanner-check">
@@ -1166,6 +1252,23 @@ export default function DocumentScanner() {
                 </>
               )}
 
+              {potentialSourceOverlapCount > 0 && (
+                <>
+                  <p className="aopd-warn-text" role="alert">
+                    {potentialSourceOverlapCount} row(s) match data already saved in the other reporting source.
+                    Monthly and yearly reports add the sources together. Do not import data that represents the same visits.
+                  </p>
+                  <label className="aopd-scanner-check">
+                    <input
+                      type="checkbox"
+                      checked={sourceOverlapConfirmed}
+                      onChange={(event) => setSourceOverlapConfirmed(event.target.checked)}
+                    />
+                    I confirmed these rows do not duplicate data already saved in the other source.
+                  </label>
+                </>
+              )}
+
               <label className="aopd-scanner-check aopd-review-confirm">
                 <input type="checkbox" checked={reviewConfirmed} onChange={(event) => setReviewConfirmed(event.target.checked)} />
                 I reviewed the source and all extracted information. Import only the corrected rows shown above.
@@ -1177,6 +1280,8 @@ export default function DocumentScanner() {
                   onClick={documentType === 'individual' ? importIndividualEncounters : importMonthlySummaries}
                   disabled={
                     processing || !reviewConfirmed || !extractedRows.length
+                    || !isDepartment(department)
+                    || (potentialSourceOverlapCount > 0 && !sourceOverlapConfirmed)
                     || (documentType === 'individual'
                       ? invalidEncounterCount > 0 || (potentialDuplicateCount > 0 && !duplicateConfirmed)
                       : invalidSummaryCount > 0 || !isValidPeriod)

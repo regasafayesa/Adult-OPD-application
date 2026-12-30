@@ -45,6 +45,12 @@ test('computes Ethiopian month boundaries with an exclusive end', () => {
     from: '2024-09-06',
     before: '2024-09-11',
   });
+  assert.deepEqual(getEthiopianEncounterDateBounds({
+    date: { year: '2018', month: '1', day: '' },
+  }), {
+    from: '2025-09-11',
+    before: '2025-10-11',
+  });
 });
 
 test('computes inclusive reporting-period and reporting-year boundaries', () => {
@@ -125,4 +131,18 @@ test('combines Ethiopian year, month, exact-date, and date-range filters', () =>
     ...filters,
     date: { year: '2018', month: '1', day: '8' },
   }), false);
+});
+
+test('matches nested Ethiopian month/year and exact-day filters used by Patient Records', () => {
+  const monthFilter = { date: { year: '2018', month: '1', day: '' } };
+  assert.equal(matchesEthiopianEncounterDate('2025-09-18', monthFilter), true);
+  assert.equal(matchesEthiopianEncounterDate('2025-10-11', monthFilter), false);
+
+  const dayFilter = { date: { year: '2018', month: '1', day: '8' } };
+  assert.equal(matchesEthiopianEncounterDate('2025-09-18', dayFilter), true);
+  assert.equal(matchesEthiopianEncounterDate('2025-09-19', dayFilter), false);
+
+  const monthOnlyFilter = { date: { year: '', month: '1', day: '' } };
+  assert.equal(matchesEthiopianEncounterDate('2025-09-18', monthOnlyFilter), true);
+  assert.equal(matchesEthiopianEncounterDate('2025-10-11', monthOnlyFilter), false);
 });

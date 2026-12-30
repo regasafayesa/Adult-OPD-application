@@ -119,6 +119,7 @@ export default function YearlyReport() {
               min={MIN_ETHIOPIAN_REPORTING_YEAR}
               max="9999"
               value={year}
+              disabled={exporting}
               onChange={(event) => {
                 const nextYear = Number(event.target.value);
                 if (!Number.isInteger(nextYear)
@@ -136,7 +137,7 @@ export default function YearlyReport() {
           </label>
           <label>
             <span>Department</span>
-            <select value={department} onChange={(event) => setDepartment(event.target.value)}>
+            <select value={department} onChange={(event) => setDepartment(event.target.value)} disabled={exporting}>
               <option value="">All departments</option>
               {DEPARTMENTS.map(({ id, label }) => (
                 <option key={id} value={id}>{label}</option>

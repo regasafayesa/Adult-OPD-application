@@ -12,6 +12,7 @@ import { validateMonthlyDiagnosisCount } from '../services/monthlyDiagnosisCount
 import { monthlyDiagnosisCountIdentity } from '../services/departments.mjs';
 import {
   addFacilityDiagnosis,
+  correctFacilityEncounterDates,
   deleteEncounter,
   deleteFacilityEncounters,
   deleteFacilityMonthlyDiagnosisCounts,
@@ -489,6 +490,55 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
     return { ok: true, record: updated };
   }, [facilityId, records, recordSyncFailure, refreshFacilityData, remote, reportSyncError, syncStatus]);
 
+  const correctRecordDates = useCallback(async (ids, date) => {
+    if (!canWriteEncounters) {
+      return { ok: false, error: 'You do not have permission to correct encounter dates.' };
+    }
+    const uniqueIds = [...new Set(ids)];
+    const selectedRecords = records.filter((record) => uniqueIds.includes(record.id));
+    if (uniqueIds.length === 0 || selectedRecords.length !== uniqueIds.length) {
+      return { ok: false, error: 'One or more selected encounters are no longer available. Reload the records and try again.' };
+    }
+    if (remote && syncStatus !== 'ready') {
+      return reportSyncError(
+        new Error('Cloud data is not loaded. No encounter dates were changed; retry after synchronization is available.'),
+        'service'
+      );
+    }
+
+    if (!remote) {
+      setRecords((previous) => previous.map((record) => (
+        uniqueIds.includes(record.id) ? { ...record, date } : record
+      )));
+      return { ok: true, updatedCount: uniqueIds.length };
+    }
+
+    try {
+      const result = await correctFacilityEncounterDates(facilityId, uniqueIds, date);
+      try {
+        await refreshFacilityData();
+        return { ok: true, updatedCount: result.updatedCount };
+      } catch (refreshError) {
+        const failure = recordSyncFailure(
+          refreshError,
+          'Encounter dates were corrected, but facility records could not be refreshed.'
+        );
+        return { ok: true, updatedCount: result.updatedCount, refreshError: failure.error };
+      }
+    } catch (error) {
+      return reportSyncError(error);
+    }
+  }, [
+    canWriteEncounters,
+    facilityId,
+    records,
+    recordSyncFailure,
+    refreshFacilityData,
+    remote,
+    reportSyncError,
+    syncStatus,
+  ]);
+
   const deleteRecord = useCallback(async (id, password) => {
     if (remote) {
       if (syncStatus !== 'ready') {
@@ -885,6 +935,7 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       addRecords,
       saveMonthlyDiagnosisCounts,
       updateRecord,
+      correctRecordDates,
       deleteRecord,
       deleteRecords,
       addDiagnosis,
@@ -933,6 +984,7 @@ export function AdultOpdProvider({ children, initialSettings, facilityId, role =
       addRecords,
       saveMonthlyDiagnosisCounts,
       updateRecord,
+      correctRecordDates,
       deleteRecord,
       deleteRecords,
       addDiagnosis,

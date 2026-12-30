@@ -1,11 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   acceptFacilityInvitation,
-  approveFacilityRegistration,
   listMyFacilityInvitations,
   listMyFacilityRegistrations,
-  listPendingFacilityRegistrations,
-  rejectFacilityRegistration,
   submitFacilityRegistration,
 } from '../services/facilityAccess';
 
@@ -18,133 +15,8 @@ const facilityTypes = [
   'Other',
 ];
 
-function RegistrationReviewPanel() {
-  const [requests, setRequests] = useState([]);
-  const [reasons, setReasons] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState('');
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      setRequests(await listPendingFacilityRegistrations());
-    } catch (loadError) {
-      setError(loadError.message || 'Could not load facility registration requests.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
-
-  async function handleApprove(request) {
-    setBusyId(request.id);
-    setError('');
-    setNotice('');
-    try {
-      await approveFacilityRegistration(request.id);
-      setNotice(`${request.facility_name} was approved and its owner membership was created.`);
-      await refresh();
-    } catch (approvalError) {
-      setError(approvalError.message || 'Could not approve this facility request.');
-    } finally {
-      setBusyId('');
-    }
-  }
-
-  async function handleReject(request) {
-    const reason = String(reasons[request.id] || '').trim();
-    if (!reason) {
-      setError('Enter a reason before rejecting a facility request.');
-      return;
-    }
-    setBusyId(request.id);
-    setError('');
-    setNotice('');
-    try {
-      await rejectFacilityRegistration(request.id, reason);
-      setNotice(`${request.facility_name} was rejected. The requester can see the reason.`);
-      await refresh();
-    } catch (rejectError) {
-      setError(rejectError.message || 'Could not reject this facility request.');
-    } finally {
-      setBusyId('');
-    }
-  }
-
-  return (
-    <section className="aopd-panel">
-      <h2>Facility registration approvals</h2>
-      <p>Approvals create a new facility and its first owner membership in one database transaction.</p>
-      {error && <p className="aopd-error" role="alert">{error}</p>}
-      {notice && <p className="aopd-success" role="status">{notice}</p>}
-      {loading && <p role="status">Loading facility requests…</p>}
-      {!loading && requests.length === 0 && <p>No facility requests are awaiting review.</p>}
-      {requests.map((request) => (
-        <article className="aopd-panel" key={request.id}>
-          <h3>{request.facility_name}</h3>
-          <p>
-            {request.facility_type}
-            {request.facility_code ? ` · Code ${request.facility_code}` : ''}
-          </p>
-          <p>{request.region} · {request.zone} · {request.woreda}</p>
-          <p>Contact: {request.contact_email}{request.contact_phone ? ` · ${request.contact_phone}` : ''}</p>
-          <p>Reporting year: {request.reporting_year}</p>
-          <p>Requester: {request.requested_by}</p>
-          <label>
-            Rejection reason
-            <input
-              value={reasons[request.id] || ''}
-              onChange={(event) => setReasons((previous) => ({
-                ...previous,
-                [request.id]: event.target.value,
-              }))}
-              maxLength={500}
-              disabled={busyId === request.id}
-            />
-          </label>
-          <div className="aopd-actions">
-            <button
-              type="button"
-              className="aopd-btn"
-              onClick={() => handleApprove(request)}
-              disabled={Boolean(busyId)}
-            >
-              {busyId === request.id ? 'Processing…' : 'Approve facility'}
-            </button>
-            <button
-              type="button"
-              className="aopd-btn danger"
-              onClick={() => handleReject(request)}
-              disabled={Boolean(busyId)}
-            >
-              Reject request
-            </button>
-          </div>
-        </article>
-      ))}
-    </section>
-  );
-}
-
-export function PlatformAdminRequests() {
-  return (
-    <div className="aopd-page">
-      <h2>Platform administration</h2>
-      <p className="aopd-lede">Review new facility registration requests. Facility records and memberships remain isolated.</p>
-      <RegistrationReviewPanel />
-    </div>
-  );
-}
-
 export default function FacilityAccess({
   userId,
-  isPlatformAdmin,
   onAccessChanged,
   onSignOut,
 }) {
@@ -217,7 +89,9 @@ export default function FacilityAccess({
     }
   }
 
-  const pendingRequest = requests.find((request) => request.status === 'pending');
+  const openRequest = requests.find((request) => (
+    request.status === 'pending' || request.status === 'needs_info'
+  ));
 
   return (
     <main className="aopd-auth-screen">
@@ -238,11 +112,16 @@ export default function FacilityAccess({
               <strong>
                 {request.status === 'pending'
                   ? 'Awaiting approval'
-                  : request.status === 'approved'
-                    ? 'Approved'
-                    : 'Rejected'}
+                  : request.status === 'needs_info'
+                    ? 'More information requested'
+                    : request.status === 'approved'
+                      ? 'Approved'
+                      : 'Rejected'}
               </strong>
             </p>
+            {request.status === 'needs_info' && request.reviewer_message && (
+              <p>Administrator message: {request.reviewer_message}</p>
+            )}
             {request.status === 'rejected' && request.rejection_reason && (
               <p>Reason: {request.rejection_reason}</p>
             )}
@@ -271,7 +150,7 @@ export default function FacilityAccess({
           </section>
         )}
 
-        {!loading && !pendingRequest && (
+        {!loading && !openRequest && (
           <section className="aopd-panel">
             <h2>Register a health facility</h2>
             <form className="aopd-settings" onSubmit={handleSubmit}>
@@ -330,8 +209,6 @@ export default function FacilityAccess({
             </form>
           </section>
         )}
-
-        {isPlatformAdmin && !loading && <RegistrationReviewPanel />}
 
         <button type="button" className="aopd-auth-secondary" onClick={onSignOut}>
           Sign out

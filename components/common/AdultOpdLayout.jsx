@@ -2,16 +2,16 @@ import React from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   Activity,
+  Bell,
   CalendarDays,
   CalendarRange,
   ChevronDown,
   ClipboardList,
+  CircleHelp,
   HeartPulse,
   LayoutDashboard,
   LogOut,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   ScanText,
   Settings,
   ShieldCheck,
@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import DeveloperCredit from './DeveloperCredit';
+import { getPlatformApprovalSummary } from '../../services/facilityAccess';
 import './AdultOpdLayout.css';
 
 const NAV_GROUPS = [
@@ -46,7 +47,7 @@ const NAV_GROUPS = [
   {
     label: 'Reports',
     items: [
-      { to: '/adult-opd/monthly', label: 'Monthly Report', icon: CalendarDays },
+      { to: '/adult-opd/monthly', label: 'Monthly Reports', icon: CalendarDays },
       { to: '/adult-opd/yearly', label: 'Yearly Report', icon: CalendarRange },
       { to: '/adult-opd/pict', label: 'PICT Reporting', icon: HeartPulse },
       {
@@ -75,10 +76,16 @@ const NAV_GROUPS = [
     items: [
       {
         to: '/adult-opd/platform-admin',
-        label: 'Platform Approvals',
+        label: 'Platform Approval',
         icon: ShieldCheck,
         platformAdmin: true,
       },
+    ],
+  },
+  {
+    label: 'Support',
+    items: [
+      { to: '/adult-opd/help', label: 'Help & Support', icon: CircleHelp },
     ],
   },
 ];
@@ -124,16 +131,11 @@ export default function AdultOpdLayout({
   isPlatformAdmin = false,
 }) {
   const location = useLocation();
-  const [collapsed, setCollapsed] = React.useState(
-    () => window.localStorage.getItem('adult-opd-sidebar-collapsed') === 'true',
-  );
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [signingOut, setSigningOut] = React.useState(false);
   const [signOutError, setSignOutError] = React.useState('');
-
-  React.useEffect(() => {
-    window.localStorage.setItem('adult-opd-sidebar-collapsed', String(collapsed));
-  }, [collapsed]);
+  const [approvalNotificationCount, setApprovalNotificationCount] = React.useState(null);
+  const [approvalNotificationError, setApprovalNotificationError] = React.useState('');
 
   React.useEffect(() => {
     setMobileOpen(false);
@@ -147,6 +149,32 @@ export default function AdultOpdLayout({
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [mobileOpen]);
+
+  const isPlatformApprovalPage = location.pathname.startsWith('/adult-opd/platform-admin');
+
+  React.useEffect(() => {
+    if (!isPlatformApprovalPage || !isPlatformAdmin) return undefined;
+    let active = true;
+    const refreshNotificationCount = async () => {
+      try {
+        const summary = await getPlatformApprovalSummary();
+        if (active) {
+          setApprovalNotificationCount(summary.pending_count);
+          setApprovalNotificationError('');
+        }
+      } catch (error) {
+        if (active) {
+          setApprovalNotificationError(error.message || 'Could not load approval notifications.');
+        }
+      }
+    };
+    refreshNotificationCount();
+    window.addEventListener('platform-approval-updated', refreshNotificationCount);
+    return () => {
+      active = false;
+      window.removeEventListener('platform-approval-updated', refreshNotificationCount);
+    };
+  }, [isPlatformAdmin, isPlatformApprovalPage]);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -172,7 +200,61 @@ export default function AdultOpdLayout({
   const pageGroup = currentPage?.group || 'Support';
 
   return (
-    <div className={`aopd-shell${collapsed ? ' is-collapsed' : ''}`}>
+    <div className={`aopd-shell${isPlatformApprovalPage ? ' is-platform-approval' : ''}`}>
+      <header className="platform-masthead">
+        <button
+          type="button"
+          className="aopd-menu-control aopd-mobile-menu"
+          onClick={() => setMobileOpen((value) => !value)}
+          aria-expanded={mobileOpen}
+          aria-controls="aopd-sidebar"
+          aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+        >
+          {mobileOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+        </button>
+        <NavLink to="/adult-opd" end className="platform-masthead-brand">
+          <HealthcareMark />
+          <span><strong>OPD Monthly</strong><small>Reporting System</small></span>
+        </NavLink>
+        <p className="platform-masthead-slogan">Better Data. Better Health.</p>
+        {isPlatformAdmin ? (
+          <details className="platform-notification-menu">
+            <summary aria-label={`${approvalNotificationCount ?? 'Loading'} pending approvals`}>
+              <Bell aria-hidden="true" />
+              <span>{approvalNotificationCount ?? '…'}</span>
+            </summary>
+            <div>
+              <strong>Facility approvals</strong>
+              {approvalNotificationError
+                ? <p role="alert">{approvalNotificationError}</p>
+                : <p>{approvalNotificationCount ?? 'Loading'} application(s) awaiting review.</p>}
+              <NavLink to="/adult-opd/platform-admin?tab=pending">Review pending applications</NavLink>
+            </div>
+          </details>
+        ) : <span className="platform-notification-placeholder" aria-hidden="true" />}
+        <details className="aopd-profile-menu platform-masthead-profile">
+          <summary aria-label="Open user profile menu">
+            <span className="aopd-avatar" aria-hidden="true">{accountName.charAt(0).toUpperCase()}</span>
+            <span className="aopd-profile-summary">
+              <strong>{accountName}</strong>
+              <small>{isPlatformAdmin ? 'Platform Admin' : displayRole(role)}</small>
+            </span>
+            <ChevronDown className="aopd-profile-chevron" aria-hidden="true" />
+          </summary>
+          <div className="aopd-profile-dropdown">
+            <strong>{accountName}</strong>
+            <span>{userEmail || (isLocalDemo ? 'Local demo account' : '')}</span>
+            <span className="aopd-account-role">{isPlatformAdmin ? 'Platform Admin' : displayRole(role)}</span>
+            {onSignOut && (
+              <button type="button" onClick={handleSignOut} disabled={signingOut}>
+                <LogOut aria-hidden="true" />
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+            )}
+          </div>
+        </details>
+      </header>
+
       {mobileOpen && (
         <button
           type="button"
@@ -186,21 +268,6 @@ export default function AdultOpdLayout({
         className={`aopd-sidebar${mobileOpen ? ' is-open' : ''}`}
         aria-label="Main navigation"
       >
-        <NavLink
-          to="/adult-opd"
-          end
-          className="aopd-brand"
-          title={collapsed ? 'OPD Monthly Reporting System' : undefined}
-          onClick={() => setMobileOpen(false)}
-        >
-          <HealthcareMark />
-          <span className="aopd-brand-copy">
-            <strong>OPD Monthly</strong>
-            <span>Reporting System</span>
-            <small>{healthCenterName || 'Health Center'}</small>
-          </span>
-        </NavLink>
-
         <nav className="aopd-navigation" aria-label="Application">
           {NAV_GROUPS.map((group) => {
             const visibleItems = group.items.filter((item) => (
@@ -218,8 +285,6 @@ export default function AdultOpdLayout({
                       key={item.to}
                       to={item.to}
                       end={item.end}
-                      title={collapsed ? item.label : undefined}
-                      aria-label={collapsed ? item.label : undefined}
                       className={({ isActive }) => `aopd-nav-link${isActive ? ' is-active' : ''}`}
                       onClick={() => setMobileOpen(false)}
                     >
@@ -233,50 +298,39 @@ export default function AdultOpdLayout({
           })}
         </nav>
 
-        <div className="aopd-sidebar-account">
-          <span className="aopd-avatar" aria-hidden="true">{accountName.charAt(0).toUpperCase()}</span>
-          <div className="aopd-sidebar-account-copy">
-            <strong title={accountName}>{accountName}</strong>
-            <span>{displayRole(role)}</span>
+        <div className="aopd-sidebar-footer">
+          <div className="aopd-sidebar-account">
+            <span className="aopd-avatar" aria-hidden="true">{accountName.charAt(0).toUpperCase()}</span>
+            <div className="aopd-sidebar-account-copy">
+              <strong title={accountName}>{accountName}</strong>
+              <span>{isPlatformAdmin ? 'Platform Admin' : displayRole(role)}</span>
+            </div>
+            {onSignOut && (
+              <button
+                type="button"
+                className="aopd-sidebar-signout"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                title={signingOut ? 'Signing out' : 'Logout'}
+                aria-label={signingOut ? 'Signing out' : 'Logout'}
+              >
+                <LogOut aria-hidden="true" />
+              </button>
+            )}
           </div>
-          {onSignOut && (
-            <button
-              type="button"
-              className="aopd-sidebar-signout"
-              onClick={handleSignOut}
-              disabled={signingOut}
-              title={signingOut ? 'Signing out' : 'Sign out'}
-              aria-label={signingOut ? 'Signing out' : 'Sign out'}
-            >
-              <LogOut aria-hidden="true" />
-            </button>
-          )}
+          <div className="aopd-sidebar-brand-footer">
+            <HealthcareMark />
+            <span>
+              <strong>OPD Monthly</strong>
+              <small>{healthCenterName || 'Reporting System'}</small>
+              <small>Better Data. Better Health.</small>
+            </span>
+          </div>
         </div>
       </aside>
 
       <div className="aopd-main">
         <header className="aopd-topbar">
-          <button
-            type="button"
-            className="aopd-menu-control aopd-mobile-menu"
-            onClick={() => setMobileOpen((value) => !value)}
-            aria-expanded={mobileOpen}
-            aria-controls="aopd-sidebar"
-            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          >
-            {mobileOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
-          </button>
-          <button
-            type="button"
-            className="aopd-menu-control aopd-desktop-menu"
-            onClick={() => setCollapsed((value) => !value)}
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {collapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
-          </button>
-
           <div className="aopd-page-heading">
             <p className="aopd-breadcrumb">{pageGroup} <span aria-hidden="true">/</span> {pageTitle}</p>
             <h1>{pageTitle}</h1>
@@ -302,28 +356,6 @@ export default function AdultOpdLayout({
             <span aria-hidden="true">?</span>
             <span>Help</span>
           </NavLink>
-
-          <details className="aopd-profile-menu">
-            <summary aria-label="Open user profile menu">
-              <span className="aopd-avatar" aria-hidden="true">{accountName.charAt(0).toUpperCase()}</span>
-              <span className="aopd-profile-summary">
-                <strong>{accountName}</strong>
-                <small>{displayRole(role)}</small>
-              </span>
-              <ChevronDown className="aopd-profile-chevron" aria-hidden="true" />
-            </summary>
-            <div className="aopd-profile-dropdown">
-              <strong>{accountName}</strong>
-              <span>{userEmail || (isLocalDemo ? 'Local demo account' : '')}</span>
-              <span className="aopd-account-role">{displayRole(role)}</span>
-              {onSignOut && (
-                <button type="button" onClick={handleSignOut} disabled={signingOut}>
-                  <LogOut aria-hidden="true" />
-                  {signingOut ? 'Signing out…' : 'Sign out'}
-                </button>
-              )}
-            </div>
-          </details>
         </header>
 
         {signOutError && <p className="aopd-auth-error aopd-signout-error" role="alert">{signOutError}</p>}

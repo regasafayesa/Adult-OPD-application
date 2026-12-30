@@ -454,10 +454,10 @@ grant update (name, active)
   on public.diagnoses to authenticated;
 
 grant insert (
-  facility_id, id, encounter_date, age, age_unit, sex, diagnosis, is_demo
+  facility_id, id, encounter_date, age, age_unit, sex, diagnosis, department, is_demo
 ) on public.encounters to authenticated;
 grant update (
-  encounter_date, age, age_unit, sex, diagnosis, is_demo
+  encounter_date, age, age_unit, sex, diagnosis, department, is_demo
 ) on public.encounters to authenticated;
 grant delete on public.encounters to authenticated;
 

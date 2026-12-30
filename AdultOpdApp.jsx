@@ -11,7 +11,8 @@ import PatientRecords from './pages/PatientRecords';
 import SignIn from './pages/SignIn';
 import Settings from './pages/Settings';
 import YearlyReport from './pages/YearlyReport';
-import FacilityAccess, { PlatformAdminRequests } from './pages/FacilityAccess';
+import FacilityAccess from './pages/FacilityAccess';
+import PlatformApproval from './pages/PlatformApproval';
 import FacilityMembers from './pages/FacilityMembers';
 import Help from './pages/Help';
 import PictReporting from './pages/PictReporting';
@@ -357,10 +358,33 @@ function AuthGate() {
   }
 
   if (access.status === 'no_facility') {
+    if (access.isPlatformAdmin) {
+      return (
+        <AdultOpdLayout
+          NavLink={NavLink}
+          role="platform_admin"
+          userEmail={session.user.email}
+          userName={
+            typeof session.user.user_metadata?.full_name === 'string'
+              ? session.user.user_metadata.full_name
+              : typeof session.user.user_metadata?.name === 'string'
+                ? session.user.user_metadata.name
+                : ''
+          }
+          onSignOut={handleSignOut}
+          isPlatformAdmin
+        >
+          <Routes>
+            <Route path="/adult-opd/platform-admin" element={<PlatformApproval />} />
+            <Route path="*" element={<Navigate to="/adult-opd/platform-admin" replace />} />
+          </Routes>
+        </AdultOpdLayout>
+      );
+    }
+
     return (
       <FacilityAccess
         userId={session.user.id}
-        isPlatformAdmin={access.isPlatformAdmin}
         onAccessChanged={() => setRetryCount((count) => count + 1)}
         onSignOut={handleSignOut}
       />
@@ -503,7 +527,7 @@ function AdultOpdRoutes({
         <Route path="/adult-opd/settings" element={<Settings />} />
         <Route path="/adult-opd/help" element={<Help />} />
         <Route path="/adult-opd/members" element={role === 'owner' || role === 'admin' ? <FacilityMembers userEmail={userEmail} /> : <Navigate to="/adult-opd" replace />} />
-        <Route path="/adult-opd/platform-admin" element={isPlatformAdmin ? <PlatformAdminRequests /> : <Navigate to="/adult-opd" replace />} />
+        <Route path="/adult-opd/platform-admin" element={isPlatformAdmin ? <PlatformApproval /> : <Navigate to="/adult-opd" replace />} />
         <Route path="*" element={<Navigate to="/adult-opd" replace />} />
       </Routes>
     </AdultOpdLayout>
