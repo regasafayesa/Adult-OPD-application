@@ -1249,6 +1249,18 @@
   }
 }
 
+@media (min-width: 681px) and (max-width: 1050px) {
+  .aopd-document-scanner .aopd-encounter-table-wrap {
+    overflow-x: auto;
+    overflow-y: hidden;
+    border: 1px solid #dce8f5;
+  }
+
+  .aopd-document-scanner .aopd-document-table.aopd-encounter-table {
+    min-width: 860px;
+  }
+}
+
 @media (max-width: 680px) {
   .aopd-document-scanner .aopd-scanner-heading {
     min-height: 96px;
@@ -1284,6 +1296,10 @@
     display: block;
   }
 
+  .aopd-document-scanner .aopd-document-table.aopd-encounter-table {
+    min-width: 0;
+  }
+
   .aopd-encounter-table thead {
     position: absolute;
     width: 1px;
@@ -1301,6 +1317,7 @@
     margin-bottom: 0.7rem;
     border: 1px solid #dce8f5;
     border-radius: 10px;
+    min-width: 0;
     padding: 0.4rem 0.7rem;
     background: #fff;
     box-shadow: 0 3px 10px rgba(30, 70, 120, 0.045);
@@ -1322,6 +1339,11 @@
     min-width: 0;
     border: 0;
     padding: 0.55rem 0;
+  }
+
+  .aopd-encounter-table .aopd-autocomplete,
+  .aopd-encounter-table .aopd-autocomplete input {
+    min-width: 0;
   }
 
   .aopd-encounter-table td::before {
