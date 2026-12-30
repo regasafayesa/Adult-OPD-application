@@ -639,8 +639,14 @@
   --scanner-blue-dark: #123b70;
   --scanner-blue-soft: #edf6ff;
   --scanner-line: #dce8f5;
+  width: 100%;
+  min-width: 0;
   max-width: 1600px;
   color: #172f54;
+}
+
+.aopd-document-scanner > * {
+  min-width: 0;
 }
 
 .aopd-document-scanner .aopd-scanner-heading {
@@ -662,9 +668,14 @@
   letter-spacing: -0.035em;
 }
 
+.aopd-document-scanner .aopd-scanner-heading > div {
+  min-width: 0;
+}
+
 .aopd-document-scanner .aopd-scanner-heading .aopd-lede {
   max-width: 760px;
   color: #375779;
+  overflow-wrap: anywhere;
   line-height: 1.55;
 }
 
@@ -920,10 +931,12 @@
 }
 
 .aopd-document-table-wrap {
+  max-width: 100%;
   overflow-x: auto;
   overflow-y: visible;
   border: 1px solid #dce8f5;
   border-radius: 10px;
+  overscroll-behavior-x: contain;
 }
 
 .aopd-encounter-table-wrap {
@@ -1249,7 +1262,7 @@
   }
 }
 
-@media (min-width: 681px) and (max-width: 1050px) {
+@media (min-width: 681px) and (max-width: 1200px) {
   .aopd-document-scanner .aopd-encounter-table-wrap {
     overflow-x: auto;
     overflow-y: hidden;
@@ -1262,6 +1275,44 @@
 }
 
 @media (max-width: 680px) {
+  .aopd-document-scanner .aopd-scanner-heading {
+    gap: 0.75rem;
+  }
+
+  .aopd-document-scanner .aopd-scanner-department {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.45rem;
+    padding: 0.7rem;
+  }
+
+  .aopd-document-scanner .aopd-period-selectors {
+    align-items: stretch;
+  }
+
+  .aopd-document-scanner .aopd-period-selectors label {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  .aopd-document-scanner .aopd-document-dropzone {
+    padding: 1rem 0.75rem;
+  }
+
+  .aopd-document-scanner .aopd-document-dropzone > label,
+  .aopd-document-scanner .aopd-document-dropzone > label > span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .aopd-document-scanner .aopd-scanner-department select,
+  .aopd-document-scanner .aopd-period-selectors input,
+  .aopd-document-scanner .aopd-period-selectors select,
+  .aopd-document-scanner .aopd-encounter-table .aopd-autocomplete input,
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Sex"] select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
   .aopd-document-scanner .aopd-scanner-heading {
     min-height: 96px;
     padding: 1rem;
@@ -1289,6 +1340,10 @@
   .aopd-document-scanner .aopd-encounter-table-wrap {
     overflow: visible;
     border: 0;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table-wrap {
+    max-width: none;
   }
 
   .aopd-document-table.aopd-encounter-table,
@@ -1380,6 +1435,11 @@
   .aopd-encounter-table .aopd-scanner-row-actions {
     gap: 0.45rem;
   }
+
+  .aopd-encounter-table .aopd-row-edit,
+  .aopd-encounter-table .aopd-row-remove {
+    min-height: 40px;
+  }
 }
 
 @media (max-width: 420px) {
@@ -1393,10 +1453,5 @@
 
   .aopd-document-scanner .aopd-document-types label {
     padding: 0.7rem;
-  }
-
-  .aopd-scanner-department {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.45rem;
   }
 }
