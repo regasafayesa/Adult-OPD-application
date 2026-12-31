@@ -50,6 +50,7 @@ import {
   updateDocumentImport,
   validateDocumentFile,
 } from '../services/documentImports';
+import { resolveScannerDiagnosis } from '../services/scannerDiagnosisMatching.mjs';
 import { createId } from '../services/storage';
 import {
   appendExtractedEncounter,
@@ -92,17 +93,20 @@ function normalizeName(value) {
     .trim();
 }
 
-function normalizeCode(value) {
-  return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-}
+function DiagnosisConfirmation({ row, diagnosis, onConfirm, disabled = false }) {
+  if (!row.diagnosisNeedsReview || !diagnosis) return null;
 
-function exactDiagnosis(diagnoses, name, code) {
-  const active = diagnoses.filter((item) => item.active !== false);
-  const normalizedName = normalizeName(name);
-  const normalizedCode = normalizeCode(code);
-  return active.find((item) => normalizedName && normalizeName(item.name) === normalizedName)
-    || active.find((item) => normalizedCode && normalizeCode(item.code) === normalizedCode)
-    || null;
+  return (
+    <label className="aopd-diagnosis-confirm">
+      <input
+        type="checkbox"
+        checked={Boolean(row.diagnosisConfirmed)}
+        onChange={(event) => onConfirm(event.target.checked)}
+        disabled={disabled}
+      />
+      Confirm diagnosis
+    </label>
+  );
 }
 
 function EthiopianEncounterDateEditor({ value, onSave, onCancel }) {
@@ -170,13 +174,18 @@ function EthiopianEncounterDateEditor({ value, onSave, onCancel }) {
 function recognizedExtraction(extraction, diagnoses, documentType, { assignToday = false, now = new Date() } = {}) {
   if (documentType === 'individual') {
     const encounters = (extraction.encounters || []).map((row) => {
-      const diagnosis = exactDiagnosis(diagnoses, row.diagnosis, row.diagnosisCode);
+      const diagnosisResolution = resolveScannerDiagnosis(diagnoses, row);
       return {
         ...row,
         recordId: row.recordId || createId('enc'),
         date: assignToday ? null : reviewedEncounterDate(row.date),
-        diagnosis: diagnosis?.name || row.diagnosis || '',
-        diagnosisId: diagnosis?.id || '',
+        diagnosis: diagnosisResolution.diagnosis?.name || row.diagnosis || '',
+        diagnosisId: diagnosisResolution.diagnosis?.id || '',
+        originalDiagnosisText: diagnosisResolution.originalDiagnosisText,
+        diagnosisRecognitionMethod: diagnosisResolution.diagnosisRecognitionMethod,
+        diagnosisMatchConfidence: diagnosisResolution.diagnosisMatchConfidence,
+        diagnosisNeedsReview: diagnosisResolution.diagnosisNeedsReview,
+        diagnosisConfirmed: diagnosisResolution.diagnosisConfirmed,
         age: row.age == null ? '' : String(row.age),
         sex: row.sex === SEX.FEMALE || row.sex === SEX.MALE ? row.sex : '',
       };
@@ -193,11 +202,16 @@ function recognizedExtraction(extraction, diagnoses, documentType, { assignToday
     ...extraction,
     encounters: [],
     summaries: (extraction.summaries || []).map((summary) => {
-      const diagnosis = exactDiagnosis(diagnoses, summary.diagnosis, summary.diagnosisCode);
+      const diagnosisResolution = resolveScannerDiagnosis(diagnoses, summary);
       return {
         ...summary,
-        diagnosis: diagnosis?.name || summary.diagnosis || '',
-        diagnosisId: diagnosis?.id || '',
+        diagnosis: diagnosisResolution.diagnosis?.name || summary.diagnosis || '',
+        diagnosisId: diagnosisResolution.diagnosis?.id || '',
+        originalDiagnosisText: diagnosisResolution.originalDiagnosisText,
+        diagnosisRecognitionMethod: diagnosisResolution.diagnosisRecognitionMethod,
+        diagnosisMatchConfidence: diagnosisResolution.diagnosisMatchConfidence,
+        diagnosisNeedsReview: diagnosisResolution.diagnosisNeedsReview,
+        diagnosisConfirmed: diagnosisResolution.diagnosisConfirmed,
         ...Object.fromEntries(MONTHLY_DIAGNOSIS_COUNT_FIELDS.map((field) => [
           field,
           summary[field] == null ? '' : String(summary[field]),
@@ -237,12 +251,16 @@ function fieldErrors(row, diagnoses) {
   const diagnosis = diagnoses.find((item) =>
     item.id === row.diagnosisId && item.active !== false
   );
-  return validateEncounter({
+  const errors = validateEncounter({
     date: row.date,
     age: row.age,
     sex: row.sex,
     diagnosis: diagnosis?.name || '',
   }, { diagnoses }).errors;
+  if (row.diagnosisNeedsReview && !row.diagnosisConfirmed) {
+    errors.diagnosis = 'Confirm the ESV match or select the correct diagnosis.';
+  }
+  return errors;
 }
 
 function isSameEncounter(left, right) {
@@ -270,6 +288,9 @@ function summaryStatus(row, year, month, diagnoses, existing, allRows, departmen
         department: department || item.department,
       }) === monthlyDiagnosisCountIdentity(candidate))) {
     errors.duplicate = 'The document contains this diagnosis more than once. Resolve the duplicate rows before importing.';
+  }
+  if (row.diagnosisNeedsReview && !row.diagnosisConfirmed) {
+    errors.diagnosis = 'Confirm the ESV match or select the correct diagnosis.';
   }
   const totals = calculateMonthlyDiagnosisTotals(candidate);
   return { errors, totals, candidate };
@@ -449,7 +470,14 @@ export default function DocumentScanner() {
       encounters: updateExtractedEncounter(previous.encounters, index, field, value).map((row, rowIndex) => {
         if (rowIndex !== index || field !== 'diagnosis') return row;
         const diagnosis = activeDiagnoses.find((item) => item.name === value);
-        return { ...row, diagnosisId: diagnosis?.id || '' };
+        return {
+          ...row,
+          diagnosisId: diagnosis?.id || '',
+          diagnosisRecognitionMethod: 'Manual Review',
+          diagnosisMatchConfidence: diagnosis ? 1 : 0,
+          diagnosisNeedsReview: !diagnosis,
+          diagnosisConfirmed: Boolean(diagnosis),
+        };
       }),
     }));
     setReviewConfirmed(false);
@@ -477,6 +505,10 @@ export default function DocumentScanner() {
         if (field === 'diagnosis') {
           const diagnosis = activeDiagnoses.find((item) => item.name === value);
           updated.diagnosisId = diagnosis?.id || '';
+          updated.diagnosisRecognitionMethod = 'Manual Review';
+          updated.diagnosisMatchConfidence = diagnosis ? 1 : 0;
+          updated.diagnosisNeedsReview = !diagnosis;
+          updated.diagnosisConfirmed = Boolean(diagnosis);
         }
         if (field === 'registrationBookTotal' || MONTHLY_DIAGNOSIS_COUNT_FIELDS.includes(field)) {
           updated.discrepancyConfirmed = false;
@@ -1022,7 +1054,7 @@ export default function DocumentScanner() {
                   </div>
                   <div className="aopd-document-table-wrap aopd-encounter-table-wrap">
                     <table className="aopd-document-table aopd-encounter-table">
-                      <thead><tr><th>Ethiopian Date</th><th>Diagnosis</th><th>Code</th><th>Age</th><th>Sex</th><th>Confidence</th><th>Actions</th></tr></thead>
+                      <thead><tr><th>Ethiopian Date</th><th>Diagnosis</th><th>Code</th><th>Age</th><th>Sex</th><th>Actions</th></tr></thead>
                       <tbody>
                         {extraction.encounters.map((row, index) => {
                           const review = encounterReview[index];
@@ -1070,6 +1102,12 @@ export default function DocumentScanner() {
                                     inputTitle={row.diagnosis}
                                     showSelectedCode={false}
                                   />}
+                                <DiagnosisConfirmation
+                                  row={row}
+                                  diagnosis={selectedDiagnosis}
+                                  onConfirm={(value) => updateEncounter(index, 'diagnosisConfirmed', value)}
+                                  disabled={review.alreadyImported}
+                                />
                               </td>
                               <td data-label="Code">
                                 <span className="aopd-diagnosis-code-cell">{selectedDiagnosis?.code || '—'}</span>
@@ -1083,20 +1121,6 @@ export default function DocumentScanner() {
                                   <option value={SEX.FEMALE}>Female</option>
                                   <option value={SEX.MALE}>Male</option>
                                 </select>
-                              </td>
-                              <td data-label="Confidence">
-                                <span className={`aopd-confidence${row.confidence < 0.7 ? ' is-low' : ''}`}>
-                                  {Math.round((Number(row.confidence) || 0) * 100)}%
-                                </span>
-                                {row.page && (
-                                  <small className="aopd-source-page">Source page {row.page}</small>
-                                )}
-                                {Object.entries(review.errors).map(([field, detail]) => <small className="aopd-error-text" key={field}>{field}: {detail}</small>)}
-                                {row.issues?.map((issue, issueIndex) => <small className="aopd-warn-text" key={issueIndex}>{issue}</small>)}
-                                {review.alreadyImported && <strong>Imported; excluded from retry.</strong>}
-                                {review.importError && <small className="aopd-error-text">Import: {review.importError}</small>}
-                                {review.duplicate && <small className="aopd-warn-text">Potential duplicate encounter</small>}
-                                {review.sourceOverlap && <small className="aopd-warn-text">A matching monthly tally is already saved for this department and reporting period.</small>}
                               </td>
                               <td data-label="Actions">
                                 <div className="aopd-scanner-row-actions">
@@ -1144,7 +1168,7 @@ export default function DocumentScanner() {
                             </tr>
                           );
                         })}
-                        {extraction.encounters.length === 0 && <tr><td colSpan="7">No encounters extracted. Add a row or cancel.</td></tr>}
+                        {extraction.encounters.length === 0 && <tr><td colSpan="6">No encounters extracted. Add a row or cancel.</td></tr>}
                       </tbody>
                     </table>
                   </div>
@@ -1206,13 +1230,22 @@ export default function DocumentScanner() {
                       <tbody>
                         {extraction.summaries.map((row, index) => {
                           const review = summaryReview[index];
+                          const selectedDiagnosis = activeDiagnoses.find((item) => item.id === row.diagnosisId);
                           return (
                             <tr key={row.id} className={Object.keys(review.errors).length ? 'has-review-error' : ''}>
                               <td className="aopd-tally-diagnosis">
                                 {review.alreadyImported
                                   ? <strong>{row.diagnosis || 'Diagnosis unavailable'}</strong>
                                   : <DiagnosisAutocomplete diagnoses={activeDiagnoses} value={row.diagnosis} onChange={(value) => updateSummary(index, 'diagnosis', value)} />}
-                                {row.page && <small className="aopd-source-page">Source page {row.page}</small>}
+                                <DiagnosisConfirmation
+                                  row={row}
+                                  diagnosis={selectedDiagnosis}
+                                  onConfirm={(value) => updateSummary(index, 'diagnosisConfirmed', value)}
+                                  disabled={review.alreadyImported}
+                                />
+                                {selectedDiagnosis?.code && (
+                                  <small className="aopd-diagnosis-code-cell">{selectedDiagnosis.code}</small>
+                                )}
                               </td>
                               {MONTHLY_DIAGNOSIS_AGE_GROUPS.flatMap((group) => [
                                 <td key={`${group.key}-f`}><input aria-label={`${row.diagnosis || `Row ${index + 1}`} ${group.label} Female`} type="number" min="0" value={row[group.femaleField]} onChange={(event) => updateSummary(index, group.femaleField, event.target.value)} disabled={review.alreadyImported} /></td>,
@@ -1220,7 +1253,6 @@ export default function DocumentScanner() {
                               ])}
                               <td><input aria-label={`Row ${index + 1} registration book total`} type="number" min="0" value={row.registrationBookTotal} onChange={(event) => updateSummary(index, 'registrationBookTotal', event.target.value)} disabled={review.alreadyImported} /></td>
                               <td className="aopd-tally-review">
-                                <span className={`aopd-confidence${row.confidence < 0.7 ? ' is-low' : ''}`}>{Math.round((Number(row.confidence) || 0) * 100)}%</span>
                                 <span>Calculated: F {review.totals.female}, M {review.totals.male}, Total {review.totals.total}</span>
                                 {review.alreadyImported && <strong>Imported; excluded from retry.</strong>}
                                 {Object.entries(review.errors).map(([field, detail]) => <small className="aopd-error-text" key={field}>{field}: {detail}</small>)}

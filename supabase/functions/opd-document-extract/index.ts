@@ -62,10 +62,11 @@ const responseSchema = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['diagnosis', 'diagnosisCode', 'age', 'sex', 'confidence', 'issues', 'page'],
+        required: ['diagnosis', 'diagnosisCode', 'diagnosisContext', 'age', 'sex', 'confidence', 'issues', 'page'],
         properties: {
           diagnosis: { type: ['string', 'null'] },
           diagnosisCode: { type: ['string', 'null'] },
+          diagnosisContext: { type: ['string', 'null'] },
           age: { type: ['integer', 'null'], minimum: 0, maximum: 120 },
           sex: { type: 'string', enum: ['Female', 'Male', 'Unknown'] },
           confidence: { type: 'number', minimum: 0, maximum: 1 },
@@ -80,12 +81,13 @@ const responseSchema = {
         type: 'object',
         additionalProperties: false,
         required: [
-          'diagnosis', 'diagnosisCode', ...Object.keys(countProperties),
+          'diagnosis', 'diagnosisCode', 'diagnosisContext', ...Object.keys(countProperties),
           'registrationBookTotal', 'confidence', 'issues', 'page',
         ],
         properties: {
           diagnosis: { type: ['string', 'null'] },
           diagnosisCode: { type: ['string', 'null'] },
+          diagnosisContext: { type: ['string', 'null'] },
           ...countProperties,
           registrationBookTotal: { type: ['integer', 'null'], minimum: 0 },
           confidence: { type: 'number', minimum: 0, maximum: 1 },
@@ -142,12 +144,13 @@ function buildPrompt(documentType: string) {
     'Never invent missing values. Use null for unreadable or absent values and add a short issue.',
     'Confidence is a value from 0 to 1 for the whole row. Report 1-based page numbers.',
     'Use a diagnosis exactly as written; do not normalize it to a different diagnosis or fabricate a code.',
+    'For diagnosisContext, copy only nearby clinical wording from the same row that could clarify the diagnosis; do not infer missing clinical facts or include personal identifiers.',
   ];
   if (documentType === 'individual') {
     return [
       ...common,
       'This is an individual registration document. Return each encounter as a separate row.',
-      'Extract only diagnosis text/code if visibly printed, age in years, sex, confidence, issues, and page. Do not recognize or return any dates from the document.',
+      'Extract only diagnosis text/code and nearby clinical context if visibly printed, age in years, sex, confidence, issues, and page. Do not recognize or return any dates from the document.',
       'Represent unknown sex as Unknown. Do not treat tally-sheet counts as encounters.',
       'Ignore names and identifier columns. Empty encounter-level fields must be null.',
       'Return empty summaries and null reporting period unless clearly printed.',
@@ -160,6 +163,7 @@ function buildPrompt(documentType: string) {
     'Use null for a blank or unclear cell; use zero only when the document clearly shows zero.',
     'Interpret tally marks as counts once. Do not add handwritten totals to tally marks or copy row totals into age cells.',
     'Extract an explicitly printed registrationBookTotal separately and report any discrepancy as an issue.',
+    'Extract diagnosisContext only when nearby clinical wording is printed for that diagnosis row; otherwise use null.',
     'Extract month and year only when visible. Return empty encounters.',
   ].join(' ');
 }

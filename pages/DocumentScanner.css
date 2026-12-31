@@ -988,17 +988,15 @@
 .aopd-encounter-table th:nth-child(1),
 .aopd-encounter-table td:nth-child(1) { width: 12%; }
 .aopd-encounter-table th:nth-child(2),
-.aopd-encounter-table td:nth-child(2) { width: 40%; }
+.aopd-encounter-table td:nth-child(2) { width: 45%; }
 .aopd-encounter-table th:nth-child(3),
-.aopd-encounter-table td:nth-child(3) { width: 8%; }
+.aopd-encounter-table td:nth-child(3) { width: 10%; }
 .aopd-encounter-table th:nth-child(4),
-.aopd-encounter-table td:nth-child(4) { width: 7%; }
+.aopd-encounter-table td:nth-child(4) { width: 8%; }
 .aopd-encounter-table th:nth-child(5),
-.aopd-encounter-table td:nth-child(5) { width: 8%; }
+.aopd-encounter-table td:nth-child(5) { width: 10%; }
 .aopd-encounter-table th:nth-child(6),
-.aopd-encounter-table td:nth-child(6) { width: 11%; }
-.aopd-encounter-table th:nth-child(7),
-.aopd-encounter-table td:nth-child(7) { width: 14%; }
+.aopd-encounter-table td:nth-child(6) { width: 15%; }
 
 .aopd-document-table.aopd-encounter-table:not(.aopd-tally-table) td:first-child {
   min-width: 0;
@@ -1055,22 +1053,6 @@
 .aopd-encounter-table tbody tr.is-being-edited {
   background: #edf6ff;
   box-shadow: inset 3px 0 #3185db;
-}
-
-.aopd-encounter-table .aopd-confidence {
-  background: #e7f6ed;
-  color: #21744a;
-  font-size: 0.75rem;
-  white-space: nowrap;
-}
-
-.aopd-encounter-table .aopd-confidence.is-low {
-  background: #fff1d8;
-  color: #90611b;
-}
-
-.aopd-encounter-table .aopd-confidence.is-low {
-  box-shadow: inset 0 0 0 1px #f4dfbb;
 }
 
 .aopd-encounter-table .aopd-source-page {
@@ -1391,9 +1373,11 @@
   .aopd-encounter-table td:first-child {
     display: block;
     width: auto;
+    height: auto;
     min-width: 0;
     border: 0;
     padding: 0.55rem 0;
+    vertical-align: top;
   }
 
   .aopd-encounter-table .aopd-autocomplete,
@@ -1413,10 +1397,6 @@
   }
 
   .aopd-encounter-table td[data-label="Diagnosis"] {
-    grid-column: 1 / -1;
-  }
-
-  .aopd-encounter-table td[data-label="Confidence"] {
     grid-column: 1 / -1;
   }
 
@@ -1453,5 +1433,250 @@
 
   .aopd-document-scanner .aopd-document-types label {
     padding: 0.7rem;
+  }
+}
+
+.aopd-document-scanner,
+.aopd-document-scanner *,
+.aopd-document-scanner *::before,
+.aopd-document-scanner *::after {
+  box-sizing: border-box;
+}
+
+.aopd-document-scanner input,
+.aopd-document-scanner select,
+.aopd-document-scanner button {
+  max-width: 100%;
+}
+
+.aopd-diagnosis-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+  color: #805a17;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.aopd-diagnosis-confirm input {
+  flex: 0 0 auto;
+  margin-top: 0.15rem;
+  accent-color: #0874d1;
+}
+
+@media (max-width: 950px) {
+  .aopd-document-scanner .aopd-tally-table {
+    min-width: 1020px;
+  }
+}
+
+@media (max-width: 680px) {
+  .aopd-document-scanner {
+    width: 100%;
+    padding-inline: 0;
+  }
+
+  .aopd-document-scanner .aopd-scanner-setup,
+  .aopd-document-scanner .aopd-scanner-review,
+  .aopd-document-scanner .aopd-document-history {
+    padding: 0.8rem;
+  }
+
+  .aopd-document-scanner .aopd-document-dropzone {
+    width: 100%;
+    min-width: 0;
+    padding: 1rem 0.7rem;
+  }
+
+  .aopd-document-scanner .aopd-document-dropzone > label {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .aopd-document-scanner .aopd-document-file-info {
+    align-items: stretch;
+    gap: 0.55rem;
+  }
+
+  .aopd-document-scanner .aopd-document-file-info .aopd-btn,
+  .aopd-document-scanner .aopd-document-dropzone > .aopd-btn,
+  .aopd-document-scanner .aopd-scanner-actions > .aopd-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .aopd-document-scanner .aopd-scanner-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aopd-document-scanner .aopd-scanner-section-heading {
+    min-width: 0;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .aopd-document-scanner .aopd-scanner-review-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .aopd-document-scanner .aopd-document-table-wrap:not(.aopd-encounter-table-wrap) {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .aopd-document-scanner .aopd-document-history .aopd-document-table {
+    min-width: 680px;
+  }
+
+  .aopd-document-scanner .aopd-period-selectors,
+  .aopd-document-scanner .aopd-period-selectors label,
+  .aopd-document-scanner .aopd-period-selectors input,
+  .aopd-document-scanner .aopd-period-selectors select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Diagnosis"] {
+    min-width: 0;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem 0.6rem;
+    margin-bottom: 0.7rem;
+    padding: 0.65rem;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table tbody tr > td {
+    width: 100%;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table tbody tr::before {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    align-self: end;
+    color: #536b87;
+    content: "Code and patient details";
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Ethiopian Date"] {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+    border-bottom: 1px solid #e6edf6;
+    padding: 0.15rem 0 0.55rem;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Ethiopian Date"]::before {
+    display: block;
+    margin: 0;
+    content: "Document / encounter date";
+  }
+
+  .aopd-document-scanner .aopd-encounter-date-cell {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Diagnosis"] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    border: 1px solid #dce8f5;
+    border-radius: 9px;
+    padding: 0.55rem;
+    background: #f5f9ff;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Diagnosis"]::before {
+    color: #385879;
+    content: "Diagnosis";
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Code"] {
+    grid-column: 1;
+    grid-row: 4;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Age"] {
+    grid-column: 2;
+    grid-row: 4;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Sex"] {
+    grid-column: 1 / -1;
+    grid-row: 5;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Code"],
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Age"],
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Sex"] {
+    border: 1px solid #e1eaf5;
+    border-radius: 8px;
+    padding: 0.4rem 0.5rem;
+    background: #f8faff;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Code"].has-uncertain-field,
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Age"].has-uncertain-field,
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Sex"].has-uncertain-field {
+    background: #fff8ed;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Actions"] {
+    grid-column: 1 / -1;
+    grid-row: 6;
+    padding-top: 0.55rem;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Actions"]::before {
+    display: none;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table .aopd-scanner-row-actions {
+    width: 100%;
+    gap: 0.55rem;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table .aopd-row-edit,
+  .aopd-document-scanner .aopd-encounter-table .aopd-row-remove {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+
+  .aopd-document-scanner .aopd-encounter-table td[data-label="Code"] .aopd-diagnosis-code-cell {
+    display: inline-flex;
+    border: 1px solid #d6e5f7;
+    border-radius: 6px;
+    padding: 0.15rem 0.4rem;
+    background: #eaf3ff;
+    color: #20528a;
+    font-weight: 750;
+  }
+
+}
+
+@media (max-width: 420px) {
+  .aopd-document-scanner .aopd-scanner-review-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aopd-document-scanner .aopd-scanner-icon {
+    width: 2.6rem;
+    height: 2.6rem;
   }
 }
